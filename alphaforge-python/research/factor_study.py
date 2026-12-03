@@ -350,6 +350,32 @@ def quintile_backtest(
     )
 
 
+def quintile_leg_targets(factor: pd.DataFrame, holding_period: int):
+    """Return long and short target weights on usable rebalance dates."""
+    dates = factor.dropna(how="all").index
+    if dates.empty:
+        raise ValueError("quintile portfolio has no dated scores")
+    schedule = factor.loc[dates[0]:].index[::holding_period]
+    long = pd.DataFrame(0.0, index=schedule, columns=factor.columns)
+    short = long.copy()
+    valid_dates = []
+    for dt in schedule:
+        ranked = factor.loc[dt].dropna().sort_values()
+        size = len(ranked) // N_QUINTILES
+        if len(ranked) < 2 * N_QUINTILES:
+            continue
+        valid_dates.append(dt)
+        long.loc[dt, ranked.index[-size:]] = 1.0 / size
+        short.loc[dt, ranked.index[:size]] = 1.0 / size
+    return long.loc[valid_dates], short.loc[valid_dates], schedule
+
+
+def rebalance_cost(turnover: pd.Series) -> pd.Series:
+    """Fraction of NAV charged on traded notional, including quadratic impact."""
+    return 1e-4 * ((COMMISSION_BPS + HALF_SPREAD_BPS) * turnover
+                   + IMPACT_BPS_PER_UNIT_TURNOVER * turnover.pow(2))
+
+
 def quintile_backtest_from_returns(
     factor: pd.DataFrame,
     asset_returns: pd.DataFrame,
@@ -366,39 +392,11 @@ def quintile_backtest_from_returns(
     Plus turnover series and rebalance dates.
     """
     f = factor.reindex(index=asset_returns.index, columns=asset_returns.columns)
-    # Rebalance dates: every `holding_period` days starting from first valid factor row.
-    first_valid = f.dropna(how="all").index.min()
-    all_dates = asset_returns.loc[first_valid:].index
-    rebal_dates = all_dates[::holding_period]
-
-    weights_long = pd.DataFrame(0.0, index=asset_returns.index, columns=asset_returns.columns)
-    weights_short = pd.DataFrame(0.0, index=asset_returns.index, columns=asset_returns.columns)
-
-    cur_long = pd.Series(0.0, index=asset_returns.columns)
-    cur_short = pd.Series(0.0, index=asset_returns.columns)
+    long, short, rebal_dates = quintile_leg_targets(f, holding_period)
+    all_dates = asset_returns.loc[rebal_dates[0]:].index
     rebal_set = set(rebal_dates)
-
-    turnover_rows = []
-
-    for dt in all_dates:
-        if dt in rebal_set:
-            scores = f.loc[dt].dropna()
-            if len(scores) >= 2 * N_QUINTILES:
-                ranked = scores.sort_values()
-                q_size = len(ranked) // N_QUINTILES
-                bot = ranked.index[:q_size]
-                top = ranked.index[-q_size:]
-                new_long = pd.Series(0.0, index=asset_returns.columns)
-                new_short = pd.Series(0.0, index=asset_returns.columns)
-                new_long.loc[top] = 1.0 / len(top)
-                new_short.loc[bot] = 1.0 / len(bot)
-                turnover = float(
-                    (new_long - cur_long).abs().sum() + (new_short - cur_short).abs().sum()
-                )
-                cur_long, cur_short = new_long, new_short
-                turnover_rows.append((dt, turnover))
-        weights_long.loc[dt] = cur_long
-        weights_short.loc[dt] = cur_short
+    weights_long = long.reindex(asset_returns.index).ffill().fillna(0.0)
+    weights_short = short.reindex(asset_returns.index).ffill().fillna(0.0)
 
     # Day-over-day returns on held positions
     missing_held = asset_returns.isna() & ((weights_long + weights_short).shift(1).fillna(0) > 0)
@@ -407,16 +405,12 @@ def quintile_backtest_from_returns(
     q1 = (weights_short.shift(1).fillna(0.0) * rets).sum(axis=1)
     ls = q5 - q1
 
-    turnover_s = pd.Series(
-        {d: t for d, t in turnover_rows}, name="turnover"
-    ).reindex(asset_returns.index).fillna(0.0)
+    signed = weights_long - weights_short
+    turnover_s = (signed - signed.shift(1, fill_value=0.0)).abs().sum(axis=1)
+    turnover_s.name = "turnover"
+    ls_net = ls - rebalance_cost(turnover_s)
 
-    # Cost on each rebalance day
-    per_unit_cost = (COMMISSION_BPS + HALF_SPREAD_BPS) * 1e-4
-    cost_per_day = turnover_s * per_unit_cost + (IMPACT_BPS_PER_UNIT_TURNOVER * 1e-4) * (turnover_s ** 2)
-    ls_net = ls - cost_per_day
-
-    # Trim to rebalanced window (after first rebalance so weights are non-zero)
+    # Existing single-factor reports begin the day after the first rebalance.
     start = rebal_dates[0] + pd.Timedelta(days=1)
     q5 = q5.loc[start:]; q1 = q1.loc[start:]; ls = ls.loc[start:]; ls_net = ls_net.loc[start:]
     turnover_s = turnover_s.loc[start:]

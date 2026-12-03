@@ -11,7 +11,7 @@ Strategies
             sector-neutralized factor panels.
   2. ICW  — same, weighted by training-window mean 21-day Spearman IC
             (signed).
-  3. MV   — Markowitz overlay on the 9 per-factor long-short net return
+  3. MV   — Markowitz overlay on the 9 per-factor long-short gross return
             series. Ledoit-Wolf shrinkage, long-short, gross-leverage
             cap = 1. Weights solved on training-window returns only,
             applied OOS.
@@ -44,6 +44,7 @@ from research.factor_study import (
     BOOT_BLOCKS, BOOT_REPS, OOS_WINDOWS,
     load_study_panels, load_sector_map, build_factor_panels, sector_neutralize,
     prepare_analysis_returns, quintile_backtest_from_returns,
+    quintile_leg_targets, rebalance_cost, HOLDING_PERIOD_DAYS,
     ann_sharpe, ann_return, max_drawdown, stationary_bootstrap_sharpe,
     slice_metrics,
 )
@@ -64,6 +65,12 @@ def cross_sectional_zscore(panel: pd.DataFrame) -> pd.DataFrame:
     mu = panel.mean(axis=1)
     sd = panel.std(axis=1).replace(0.0, np.nan)
     return panel.sub(mu, axis=0).div(sd, axis=0)
+
+
+def training_forward_labels(returns: pd.DataFrame) -> pd.DataFrame:
+    """Construct only IC labels whose entire realization is known at the freeze."""
+    train = returns.loc[:TRAIN_END]
+    return (1 + train).rolling(IC_HORIZON).apply(np.prod, raw=True).shift(-IC_HORIZON) - 1
 
 
 def training_window_ic(score: pd.DataFrame, fwd_h: pd.DataFrame) -> float:
@@ -127,6 +134,44 @@ def mv_weights(returns: pd.DataFrame) -> pd.Series:
     else:
         w = w_raw / gross
     return pd.Series(w, index=returns.columns)
+
+
+def factor_books(factors: Dict[str, pd.DataFrame], asset_returns: pd.DataFrame,
+                 holding_period: int = HOLDING_PERIOD_DAYS):
+    """Signed per-stock targets and corresponding pre-cost daily sleeve returns."""
+    targets = {}
+    gross = {}
+    for name, factor in factors.items():
+        panel = factor.reindex_like(asset_returns)
+        long, short, _ = quintile_leg_targets(panel, holding_period)
+        if long.empty:
+            raise ValueError(f"{name} has no usable rebalance")
+        signed = long - short
+        targets[name] = signed
+        held = signed.reindex(asset_returns.index).ffill().shift(1)
+        gross[name] = (held * asset_returns).sum(axis=1).loc[signed.index[0]:]
+    return targets, pd.DataFrame(gross).dropna()
+
+
+def combined_returns(targets: Dict[str, pd.DataFrame], mix: pd.Series,
+                     asset_returns: pd.DataFrame) -> pd.Series:
+    """Net returns under the study's target-weight turnover convention.
+
+    Sleeves rebalance on different dates. Net offsetting ticker orders before
+    charging the opening trade, linear commission/spread and quadratic impact.
+    """
+    if set(mix.index) != set(targets) or not np.isfinite(mix).all():
+        raise ValueError("finite weights required for every sleeve")
+    dates = asset_returns.index
+    combined = sum(targets[n].reindex(dates).ffill().fillna(0.0) * w
+                   for n, w in mix.items())
+    # All sleeves must have formed before the combination starts trading.
+    start = max(book.index[0] for book in targets.values())
+    combined = combined.loc[start:]
+    held = combined.shift(1, fill_value=0.0)
+    turnover = (combined - held).abs().sum(axis=1)
+    gross = (held * asset_returns.loc[start:]).sum(axis=1)
+    return gross - rebalance_cost(turnover)
 
 
 def per_window_metrics(net: pd.Series,
@@ -199,20 +244,14 @@ def main() -> int:
     mode = "residualized" if ref is not None else "raw"
     print(f"          analysis_returns_mode = {mode}")
 
-    fwd_h = analysis_returns.shift(-IC_HORIZON).rolling(IC_HORIZON).sum().shift(-1)
-    # Above is the cumulative h-day forward return; use a simpler form:
-    fwd_h = (1.0 + analysis_returns).rolling(IC_HORIZON).apply(np.prod, raw=True).shift(-IC_HORIZON) - 1.0
+    fwd_h = training_forward_labels(analysis_returns)
 
     factor_names = list(neutral_factors.keys())
     z_panels: Dict[str, pd.DataFrame] = {n: cross_sectional_zscore(p)
                                           for n, p in neutral_factors.items()}
 
-    print(f"[{time.time()-t0:5.1f}s] Per-factor long-short net series (9)...")
-    per_factor_net: Dict[str, pd.Series] = {}
-    for name, p in neutral_factors.items():
-        bt = quintile_backtest_from_returns(p, analysis_returns)
-        per_factor_net[name] = bt["long_short_net"]
-    factor_returns = pd.DataFrame(per_factor_net).dropna(how="any")
+    print(f"[{time.time()-t0:5.1f}s] Per-factor gross returns and positions...")
+    targets, factor_returns = factor_books(neutral_factors, analysis_returns)
 
     print(f"[{time.time()-t0:5.1f}s] Computing training-window ICs...")
     ics = {n: training_window_ic(z_panels[n], fwd_h) for n in factor_names}
@@ -234,7 +273,7 @@ def main() -> int:
     print(f"          MV weights:")
     for n, w in mv_w.items():
         print(f"            {n}: {w:+.4f}")
-    mv_net = (factor_returns * mv_w).sum(axis=1)
+    mv_net = combined_returns(targets, mv_w, analysis_returns)
 
     print(f"[{time.time()-t0:5.1f}s] Strategy 4: ICW-flip (|IC|-weighted, signed)...")
     icw_flip_score = sum(np.sign(ics[n]) * abs(ics[n]) * z_panels[n]

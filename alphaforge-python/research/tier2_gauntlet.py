@@ -11,7 +11,7 @@ Per TIER2_DESIGN.md §3 + §5, runs the lower-turnover gauntlet on:
   7. MV-63-ext          63d  on extended history (2010-2025)
   8. MV-126-ext         126d on extended history (2010-2025)
 
-For each strategy: build per-factor LS net return series at the strategy's
+For each strategy: build per-factor LS gross return series at the strategy's
 rebalance horizon, solve MV weights on the training window with the
 strategy's variant, freeze weights, apply OOS, compute per-OOS-window
 FF5+UMD alpha residuals (4000 bootstrap reps, sector-neutral defaults
@@ -44,7 +44,7 @@ from research.factor_study import (
     ann_sharpe, ann_return, max_drawdown, stationary_bootstrap_sharpe,
     slice_metrics,
 )
-from research.phase5_combine import ledoit_wolf_cov
+from research.phase5_combine import factor_books, combined_returns
 from research.portfolio_alpha import slice_portfolio_alpha_per_window
 
 OUT_DIR = THIS_DIR / "out" / "tier2"
@@ -106,27 +106,13 @@ def mv_weights(returns: pd.DataFrame, train_start: str, train_end: str,
     return pd.Series(w, index=returns.columns)
 
 
-def apply_volcap(net: pd.Series, target_annual: float, train_start: str,
-                 train_end: str) -> pd.Series:
-    """Scale the strategy's daily returns so realized training-window vol
-    matches `target_annual`. Frozen scalar applied OOS."""
+def volcap_scalar(net: pd.Series, target_annual: float, train_start: str,
+                  train_end: str) -> float:
+    """Frozen leverage scalar estimated on unscaled training-window net returns."""
     train = net.loc[train_start:train_end].dropna()
     if len(train) < 30 or train.std(ddof=1) <= 1e-12:
-        return net
-    train_vol_annual = train.std(ddof=1) * np.sqrt(252)
-    scalar = target_annual / train_vol_annual
-    return net * scalar
-
-
-def per_factor_net_at_horizon(neutral_factors: Dict[str, pd.DataFrame],
-                              analysis_returns: pd.DataFrame,
-                              rebalance: int) -> pd.DataFrame:
-    nets: Dict[str, pd.Series] = {}
-    for name, panel in neutral_factors.items():
-        bt = quintile_backtest_from_returns(panel, analysis_returns,
-                                             holding_period=rebalance)
-        nets[name] = bt["long_short_net"]
-    return pd.DataFrame(nets).dropna(how="any")
+        return 1.0
+    return float(target_annual / (train.std(ddof=1) * np.sqrt(252)))
 
 
 def per_window_metrics(net: pd.Series, ref: pd.DataFrame) -> Dict[str, dict]:
@@ -201,13 +187,14 @@ def main() -> int:
 
     summaries: Dict[str, dict] = {}
 
+    books_by_horizon = {}
     for name, rebalance, train_start, variant in STRATEGIES:
         print(f"[{time.time()-t0:6.1f}s] === {name} (rebalance={rebalance}d, "
               f"train_start={train_start}, variant={variant}) ===")
 
-        # 1. Per-factor LS net at this strategy's rebalance horizon
-        factor_returns = per_factor_net_at_horizon(neutral_factors,
-                                                    analysis_returns, rebalance)
+        if rebalance not in books_by_horizon:
+            books_by_horizon[rebalance] = factor_books(neutral_factors, analysis_returns, rebalance)
+        targets, factor_returns = books_by_horizon[rebalance]
         if factor_returns.empty:
             print(f"          SKIPPED — empty factor return panel")
             continue
@@ -224,12 +211,12 @@ def main() -> int:
         print(f"          MV weights gross-leverage = {w.abs().sum():.4f}")
 
         # 3. Apply weights OOS
-        net = (factor_returns * w).sum(axis=1)
+        net = combined_returns(targets, w, analysis_returns)
 
         # 4. Vol-cap variant: scale by frozen training-window vol scalar
         if variant.get("volcap"):
-            net = apply_volcap(net, VOLCAP_TARGET_ANNUAL,
-                               train_start, TRAIN_END)
+            scalar = volcap_scalar(net, VOLCAP_TARGET_ANNUAL, train_start, TRAIN_END)
+            net = combined_returns(targets, w * scalar, analysis_returns)
             print(f"          Vol-capped to target {VOLCAP_TARGET_ANNUAL:.1%} annual")
 
         # 5. Per-window metrics + FF5+UMD alpha residuals
