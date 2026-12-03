@@ -16,6 +16,9 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     strategy:
+      # One red suite must not cancel the other ten (that hid every other
+      # suite's status from 2026-05-03 until the pead scipy fix).
+      fail-fast: false
       matrix:
         subdir:
           - alphaforge-python
