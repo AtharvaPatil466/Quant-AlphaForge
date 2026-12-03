@@ -1,0 +1,13 @@
+# AlphaForge substrate #4 — microstructure collector host jobs (VPS).
+# Install as root (docker + /var/log need it), after editing MICRO_DEPLOY:
+#     sudo crontab deploy/crontab
+# `crontab FILE` REPLACES the crontab. If the Kalshi paper trader shares this
+# host, install both at once:
+#     cat deploy/crontab ../alphaforge-prediction/deploy/crontab | sudo crontab -
+
+MICRO_DEPLOY=/srv/alphaforge/alphaforge-microstructure/deploy
+
+# Restart the collector when its liveness healthcheck goes unhealthy.
+* * * * *   $MICRO_DEPLOY/autoheal.sh >> /var/log/alphaforge-autoheal.log 2>&1
+# Nightly off-VPS backup of data/ (UTC host clock assumed; any quiet hour works).
+30 2 * * *  $MICRO_DEPLOY/backup.sh   >> /var/log/alphaforge-backup.log 2>&1

@@ -4,17 +4,22 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
     container_name: alphaforge-collector
+    # Restarts the container when the PROCESS exits. Docker never restarts a
+    # container for being unhealthy — deploy/autoheal.sh (host cron, every
+    # minute) does that. See DEPLOY.md "Health model".
     restart: always
     volumes:
       - ../data:/app/data
       - ../logs:/app/logs
-    # health_check exit codes: 0 OK, 1 WARNING, 2 CRITICAL — Docker treats
-    # any nonzero as unhealthy, which is the right sensitivity given the
-    # Phase 0 gap budget (<0.1%).
+    # LIVENESS only: fresh parquet for book AND trades + PID 1 sanity.
+    # Unhealthy ~8 min after the last write (5 min max-age + 3 x 1 min retries).
+    # The strict collector.health_check (24h gap budget) is NOT used here: a
+    # fresh host fails it for ~22h, which would restart-loop a healthy
+    # collector. It runs from deploy/deadman.py instead and only alerts.
     healthcheck:
-      test: ["CMD", "python", "-m", "collector.health_check", "--data-root", "data"]
-      interval: 5m
-      timeout: 60s
+      test: ["CMD", "python", "deploy/liveness.py", "--data-root", "data", "--pid1"]
+      interval: 1m
+      timeout: 30s
       retries: 3
       start_period: 2m
     logging:
