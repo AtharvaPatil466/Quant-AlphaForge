@@ -2,6 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <!-- __ALPHAFORGE_ROOT__ is a placeholder for the absolute path of the repo
+         checkout (launchd expands neither variables nor ~). Install with:
+           sed "s|__ALPHAFORGE_ROOT__|$(git rev-parse --show-toplevel)|g" \
+             com.alphaforge.prediction.papertrader.digest.plist > ~/Library/LaunchAgents/com.alphaforge.prediction.papertrader.digest.plist -->
+
     <key>Label</key>
     <string>com.alphaforge.prediction.papertrader.digest</string>
 
@@ -17,7 +22,7 @@
     </array>
 
     <key>WorkingDirectory</key>
-    <string>/Users/atharva/Quant Projects/Quant Alpha/alphaforge-prediction</string>
+    <string>__ALPHAFORGE_ROOT__/alphaforge-prediction</string>
 
     <!-- Monday 09:00 LOCAL time (launchd StartCalendarInterval uses local time).
          Weekday 1 = Monday. -->
@@ -44,8 +49,8 @@
     </dict>
 
     <key>StandardOutPath</key>
-    <string>/Users/atharva/Quant Projects/Quant Alpha/alphaforge-prediction/data/paper/logs/digest.log</string>
+    <string>__ALPHAFORGE_ROOT__/alphaforge-prediction/data/paper/logs/digest.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/atharva/Quant Projects/Quant Alpha/alphaforge-prediction/data/paper/logs/digest.log</string>
+    <string>__ALPHAFORGE_ROOT__/alphaforge-prediction/data/paper/logs/digest.log</string>
 </dict>
 </plist>

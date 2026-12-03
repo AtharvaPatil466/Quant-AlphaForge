@@ -334,6 +334,7 @@ def test_run_phase1_succeeds_when_pre_registration_matches(tmp_path, monkeypatch
     out = R.run_phase1(tmp_path, design, cert)
     assert out.prereg["preregistration_ok"] is True
     assert out.n_trials == out.prereg["n_trials_evaluated"]
+    assert not out.prereg["contract_path"].startswith("/")  # no machine paths in results
     assert out.classification["headline_verdict"] == "PROCEED"
 
 

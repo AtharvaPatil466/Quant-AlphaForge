@@ -2,18 +2,23 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <!-- __ALPHAFORGE_ROOT__ is a placeholder for the absolute path of the repo
+         checkout (launchd expands neither variables nor ~). Install with:
+           sed "s|__ALPHAFORGE_ROOT__|$(git rev-parse --show-toplevel)|g" \
+             com.alphaforge.prediction.papertrader.reconcile.plist > ~/Library/LaunchAgents/com.alphaforge.prediction.papertrader.reconcile.plist -->
+
     <key>Label</key>
     <string>com.alphaforge.prediction.papertrader.reconcile</string>
 
     <!-- Invoke the wrapper with the `reconcile` subcommand. -->
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/atharva/Quant Projects/Quant Alpha/alphaforge-prediction/scripts/run_paper_trader.sh</string>
+        <string>__ALPHAFORGE_ROOT__/alphaforge-prediction/scripts/run_paper_trader.sh</string>
         <string>reconcile</string>
     </array>
 
     <key>WorkingDirectory</key>
-    <string>/Users/atharva/Quant Projects/Quant Alpha/alphaforge-prediction</string>
+    <string>__ALPHAFORGE_ROOT__/alphaforge-prediction</string>
 
     <!-- reconcile 1x/day: 23:30 local (after the last place pass of the day). -->
     <key>StartCalendarInterval</key>
@@ -29,9 +34,9 @@
     <!-- launchd's own capture of the wrapper's stdout/stderr (the wrapper also
          keeps its own framed per-command daily log under data/paper/logs/). -->
     <key>StandardOutPath</key>
-    <string>/Users/atharva/Quant Projects/Quant Alpha/alphaforge-prediction/data/paper/logs/launchd-reconcile.out.log</string>
+    <string>__ALPHAFORGE_ROOT__/alphaforge-prediction/data/paper/logs/launchd-reconcile.out.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/atharva/Quant Projects/Quant Alpha/alphaforge-prediction/data/paper/logs/launchd-reconcile.err.log</string>
+    <string>__ALPHAFORGE_ROOT__/alphaforge-prediction/data/paper/logs/launchd-reconcile.err.log</string>
 
     <key>EnvironmentVariables</key>
     <dict>

@@ -8,7 +8,7 @@
 
 AlphaForge is built around three non-negotiable architectural principles:
 
-1. **No look-ahead.** Every component that touches time-series data enforces point-in-time semantics. The backtest engine raises exceptions on future data access. The PIT universe module reconstructs index membership as it was on any given date, not as it is today. Factor panels are built with rolling windows that never peek forward.
+1. **No look-ahead.** Every component that touches time-series data is written for point-in-time semantics, but only one enforces it mechanically: the event-driven engine's `BarHistory` raises at runtime on future data access. The substrate studies do not use that engine; their panel backtests rely on how each study lags its inputs (`alphaforge-python/backtest/ENGINE_CONSOLIDATION_DESIGN.md` §1). The PIT universe module reconstructs index membership as it was on any given date, not as it is today. Factor panels are built with rolling windows that never peek forward.
 
 2. **Defensive numerics everywhere.** Four functions — `safe_div()`, `sanitize_number()`, `clamp()`, `validate_series()` — are used in every computational module across all four sub-projects (JS frontend, Python backend, MARL environment, execution system). NaN and Infinity cannot propagate silently through any pipeline.
 

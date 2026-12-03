@@ -2,7 +2,7 @@
   "date": "2026-06-17",
   "gauntlet_version": "1.0.0",
   "preregistration": {
-    "contract_path": "/Users/atharva/Quant Projects/Quant Alpha/alphaforge-prediction/research/PREDICTION_MARKETS_DESIGN.md",
+    "contract_path": "alphaforge-prediction/research/PREDICTION_MARKETS_DESIGN.md",
     "contract_hash": "6a747a6291ba80422a1f65090249657947fae356610c1606f07dbab7b367b430",
     "n_trials_committed": 4,
     "n_trials_evaluated": 4,

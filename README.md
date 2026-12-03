@@ -16,20 +16,38 @@ Built a **point-in-time S&P 500 membership log** (2010–2026) by walking 2,811 
 ### 2. Honest Statistical Evaluation
 Every factor goes through the same gauntlet:
 - **Information Coefficient** analysis with decay curves at 5 horizons
-- **Quintile-spread long-short backtest** with square-root market impact, Corwin-Schultz bid-ask spread, and borrow fees
+- **Quintile-spread long-short backtest** net of a parametric cost model: 1 bp commission + 2 bp fixed half-spread per unit of turnover, plus an impact term of 10 bp × turnover², with no borrow fees. (The square-root impact, Corwin-Schultz spread, and borrow-fee models in `research/cost_model.py` are applied in the capacity study, not in this backtest.)
 - **Deflated Sharpe Ratio** (Bailey & López de Prado, 2014) across the full trial set — DSR > 0.95 required
 - **Hansen SPA** (2005) and **White's Reality Check** (2000) for data-snooping adjustment
 - **Purged + embargoed k-fold CV** (López de Prado, 2018) to prevent label leakage
 - **Sector-neutral variant** and **held-out OOS window** with 21-day embargo
 
 ### 3. Architecturally Correct Backtesting
-The event-driven backtest engine enforces no-look-ahead (raises on future data access), no same-bar fills (requires next-bar timestamps), and per-fill cash costs. This is a deliberate architectural constraint, not just good practice — the engine makes it physically impossible to write a backtest with the most common biases.
+The event-driven backtest engine guards against look-ahead at runtime (`BarHistory` raises on future data access), rejects same-bar fills (requires next-bar timestamps), and charges per-fill cash costs. These are runtime checks in that one engine, not type-level guarantees, and the substrate results did not use it: the factor and substrate studies run their own panel backtests, where point-in-time correctness depends on how each study lags its inputs (see [ENGINE_CONSOLIDATION_DESIGN.md](alphaforge-python/backtest/ENGINE_CONSOLIDATION_DESIGN.md) §1).
 
 ### 4. Multi-Agent RL with Honest Self-Assessment
-Neuroevolution (NSGA-II) + PPO + MAML + HMM regime detection. The rigor report's headline finding: **0% of agents beat equal-weight on the same window.** This is reported honestly, not hidden. The absolute Sharpe of ~1 is entirely beta to a bull market. [Rigor report →](alphaforge-marl/research/out/marl_rigor_report.md)
+Neuroevolution (NSGA-II) + PPO + MAML + HMM regime detection. The rigor report's headline finding: **0% of agents beat equal-weight on the same window.** This is reported honestly, not hidden. The absolute Sharpe of ~1 is entirely beta to a bull market. Rigor report: regenerate with `make marl-rigor` from [marl_rigor.py](alphaforge-marl/research/marl_rigor.py) (written to `alphaforge-marl/research/out/`, which is not committed).
 
 ### 5. Production Execution Infrastructure
 Live paper trading via Alpaca with a 6-trigger kill switch (drawdown, single-day loss, consecutive losing days, slippage drift, cumulative fill-error drag, liquidity) and a 3-stage unwind ladder. Re-arming requires a human `ACK:` — no automated recovery from blowups. *Currently paused* pending Tier 1 validation.
+
+---
+
+## Sub-projects
+
+| Sub-project | What it is | Status |
+|---|---|---|
+| [`alphaforge-python`](alphaforge-python/) | Core research stack: PIT S&P 500 universe, factor library, event-driven engine, cost model, optimizer, FastAPI | Frozen. Equity Tier 1 + Tier 2 CLOSED FAILED 2026-05-02 ([verdict](alphaforge-python/research/TIER2_VERDICT.md)); data layer still consumed read-only |
+| [`alphaforge-marl`](alphaforge-marl/) | NSGA-II neuroevolution + PPO + MAML multi-agent RL with an HMM regime bandit | Frozen. 0% of agents beat equal-weight |
+| [`alphaforge-execution`](alphaforge-execution/) | Alpaca paper-trading loop with a 6-trigger kill switch | Frozen. `.halt` engaged, positions flattened 2026-04-25 ([pause note](alphaforge-execution/docs/TIER1_PAUSE.md)) |
+| [`alphaforge-crypto`](alphaforge-crypto/) | Binance USDT-M funding-rate carry study | CLOSED FAILED 2026-05-15. 3 of 5 gates failed, DSR 0.62 ([verdict](alphaforge-crypto/research/CARRY_STUDY_VERDICT.md)) |
+| [`alphaforge-microstructure`](alphaforge-microstructure/) | BTC-USDT L2 book + trade-tape collector with pre-committed Phase 1-3 designs | In progress. Phase 0 not certified; laptop collection stopped 2026-07-27 pending a VPS re-host ([recovery note](alphaforge-microstructure/research/PHASE0_RECOVERY.md)) |
+| [`alphaforge-pead`](alphaforge-pead/) | Post-earnings announcement drift on EDGAR XBRL + the PIT equity universe | CLOSED FAILED 2026-05-17. 0 of 10 trials ([verdict](alphaforge-pead/research/PHASE1_VERDICT.md)) |
+| [`alphaforge-india`](alphaforge-india/) | NSE delivery-percentage and flow signals on bhavcopy data | CLOSED FAILED 2026-05-20. 0 of 18 trials, OOS sign inversion ([verdict](alphaforge-india/research/GAUNTLET_VERDICT.md)) |
+| [`alphaforge-vix`](alphaforge-vix/) | VIX variance-risk-premium harvest via SVXY/VXX (substrates #7 and #8) | CLOSED FAILED 2026-05-21 at Phase 3. 0 of 28 combos; the #8 resizing also failed ([verdict](alphaforge-vix/research/GAUNTLET_VERDICT.md), [#8](alphaforge-vix/research/SUBSTRATE8_VERDICT.md)) |
+| [`alphaforge-options`](alphaforge-options/) | SPY iron condors priced by Black-Scholes reconstruction from VIX + OHLCV | CLOSED FAILED 2026-05-26 at Phase 1. corr(VRP at entry, cycle P&L) = -0.015 ([verdict](alphaforge-options/research/PHASE1_VERDICT.md)) |
+| [`alphaforge-prediction`](alphaforge-prediction/) | Kalshi favorite-longshot-bias study + forward paper trader | Phase 1 INCONCLUSIVE 2026-06-17, underpowered ([verdict](alphaforge-prediction/research/PHASE1_VERDICT.md)); laptop forward run stopped 2026-07-27, VPS deploy in `deploy/` |
+| [`alphaforge-gauntlet`](alphaforge-gauntlet/) | `afgauntlet`: the shared, tested statistics package (DSR, bootstrap CIs, SPA/Reality Check, purged CV, pre-commit hashing) | Active library behind every new verdict |
 
 ---
 
@@ -88,7 +106,7 @@ make all
 
 ## Research Results — Honest Summary
 
-The [factor study report](alphaforge-python/research/out/factor_study_report.md) evaluated 11 cross-sectional factors and 2 portfolio strategies. Key findings:
+The factor study report (regenerate with `make factor-study` from [factor_study.py](alphaforge-python/research/factor_study.py); output in `alphaforge-python/research/out/`, not committed) evaluated 11 cross-sectional factors and 2 portfolio strategies. Key findings:
 
 1. **Momentum (12-1) is the only signal with a clean IC decay curve**, rising from +0.019 at h=1 to +0.043 at h=63.
 2. **Transaction costs destroy short-horizon factors.** Mean Reversion, Volume Surge, RSI, and Earnings Drift have net Sharpes that are negative after costs.

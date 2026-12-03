@@ -2,6 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <!-- __ALPHAFORGE_ROOT__ is a placeholder for the absolute path of the repo
+         checkout (launchd expands neither variables nor ~). Install with:
+           sed "s|__ALPHAFORGE_ROOT__|$(git rev-parse --show-toplevel)|g" \
+             com.alphaforge.watchdog.plist > ~/Library/LaunchAgents/com.alphaforge.watchdog.plist -->
+
     <key>Label</key>
     <string>com.alphaforge.watchdog</string>
 
@@ -14,7 +19,7 @@
     <key>ProgramArguments</key>
     <array>
         <string>/bin/sh</string>
-        <string>/Users/atharva/Quant Projects/Quant Alpha/ops/collector_watchdog.sh</string>
+        <string>__ALPHAFORGE_ROOT__/ops/collector_watchdog.sh</string>
     </array>
 
     <key>StartInterval</key>
@@ -24,8 +29,8 @@
     <true/>
 
     <key>StandardOutPath</key>
-    <string>/Users/atharva/Quant Projects/Quant Alpha/alphaforge-microstructure/logs/watchdog.launchd.log</string>
+    <string>__ALPHAFORGE_ROOT__/alphaforge-microstructure/logs/watchdog.launchd.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/atharva/Quant Projects/Quant Alpha/alphaforge-microstructure/logs/watchdog.launchd.log</string>
+    <string>__ALPHAFORGE_ROOT__/alphaforge-microstructure/logs/watchdog.launchd.log</string>
 </dict>
 </plist>
