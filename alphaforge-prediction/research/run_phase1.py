@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import sys
 from dataclasses import dataclass, field
 from datetime import date
@@ -446,6 +447,8 @@ def run_phase1(data_root: Path, design_path: Path, certified_path: Path) -> Phas
         n_trials_committed=n_trials,
     )
     prereg_dict = prereg.verify(n_trials_evaluated=n_trials)  # raises on mismatch
+    # Record the contract repo-relative so the committed JSON carries no machine path.
+    prereg_dict["contract_path"] = Path(os.path.relpath(design_path, _REPO_ROOT)).as_posix()
 
     # --- Calendar-midpoint IS/OOS split (§3). ---
     split = flb.calendar_midpoint_split(df)

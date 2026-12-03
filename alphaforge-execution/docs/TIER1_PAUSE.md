@@ -101,7 +101,7 @@ what happens next.
 ## To resume
 
 ```bash
-rm "/Users/atharva/Quant Projects/Quant Alpha/alphaforge-execution/.halt"
+rm alphaforge-execution/.halt   # from the repo root
 ```
 
 Do not run this command unless all four re-launch conditions above are

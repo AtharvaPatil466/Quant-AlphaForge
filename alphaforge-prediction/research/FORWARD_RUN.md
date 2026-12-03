@@ -91,12 +91,17 @@ data/paper/logs/launchd-reconcile.out.log / .err.log
 The two launchd plists must live in `~/Library/LaunchAgents/` and be loaded into
 the per-user GUI domain. Copy them, then load.
 
+The plists carry an `__ALPHAFORGE_ROOT__` placeholder (launchd expands neither
+variables nor `~`), so install them with the repo root substituted in.
+
 ```bash
-# 1. Copy the plists into the LaunchAgents directory.
-cp "/Users/atharva/Quant Projects/Quant Alpha/alphaforge-prediction/scripts/com.alphaforge.prediction.papertrader.place.plist" \
-   ~/Library/LaunchAgents/
-cp "/Users/atharva/Quant Projects/Quant Alpha/alphaforge-prediction/scripts/com.alphaforge.prediction.papertrader.reconcile.plist" \
-   ~/Library/LaunchAgents/
+# 1. Copy the plists into the LaunchAgents directory, substituting the repo root.
+cd alphaforge-prediction   # from the repo root
+for job in place reconcile; do
+  sed "s|__ALPHAFORGE_ROOT__|$(git rev-parse --show-toplevel)|g" \
+    scripts/com.alphaforge.prediction.papertrader.$job.plist \
+    > ~/Library/LaunchAgents/com.alphaforge.prediction.papertrader.$job.plist
+done
 
 # 2a. Load them (modern launchctl, macOS 11+):
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.alphaforge.prediction.papertrader.place.plist
@@ -139,7 +144,7 @@ last run clean.
 ## 5. Read the logs and the scorecard
 
 ```bash
-cd "/Users/atharva/Quant Projects/Quant Alpha/alphaforge-prediction"
+cd alphaforge-prediction   # from the repo root
 
 # Tail today's wrapper logs:
 tail -f data/paper/logs/place-$(date +%Y%m%d).log
@@ -190,8 +195,9 @@ reinstall the changed plist:
 
 ```bash
 launchctl bootout gui/$(id -u)/com.alphaforge.prediction.papertrader.place   # unload old
-cp "/Users/atharva/Quant Projects/Quant Alpha/alphaforge-prediction/scripts/com.alphaforge.prediction.papertrader.place.plist" \
-   ~/Library/LaunchAgents/                                                    # copy new
+sed "s|__ALPHAFORGE_ROOT__|$(git rev-parse --show-toplevel)|g" \
+  scripts/com.alphaforge.prediction.papertrader.place.plist \
+  > ~/Library/LaunchAgents/com.alphaforge.prediction.papertrader.place.plist  # copy new (from alphaforge-prediction/)
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.alphaforge.prediction.papertrader.place.plist  # load new
 ```
 
@@ -207,7 +213,7 @@ asleep at a fire time, the agent runs **once** at next wake, not N times.
 The wrapper is standalone — you can drive the forward record by hand at any time:
 
 ```bash
-cd "/Users/atharva/Quant Projects/Quant Alpha/alphaforge-prediction"
+cd alphaforge-prediction   # from the repo root
 ./scripts/run_paper_trader.sh place
 ./scripts/run_paper_trader.sh reconcile
 ```

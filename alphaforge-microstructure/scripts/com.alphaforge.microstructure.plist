@@ -2,6 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <!-- __ALPHAFORGE_ROOT__ is a placeholder for the absolute path of the repo
+         checkout (launchd expands neither variables nor ~). Install with:
+           sed "s|__ALPHAFORGE_ROOT__|$(git rev-parse --show-toplevel)|g" \
+             com.alphaforge.microstructure.plist > ~/Library/LaunchAgents/com.alphaforge.microstructure.plist -->
+
     <key>Label</key>
     <string>com.alphaforge.microstructure</string>
 
@@ -10,7 +15,7 @@
          the `collector` package importable and `--out data/` resolve correctly. -->
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/atharva/Quant Projects/Quant Alpha/alphaforge-microstructure/.venv/bin/python</string>
+        <string>__ALPHAFORGE_ROOT__/alphaforge-microstructure/.venv/bin/python</string>
         <string>-m</string>
         <string>collector.run_collector</string>
         <string>--symbol</string>
@@ -20,7 +25,7 @@
     </array>
 
     <key>WorkingDirectory</key>
-    <string>/Users/atharva/Quant Projects/Quant Alpha/alphaforge-microstructure</string>
+    <string>__ALPHAFORGE_ROOT__/alphaforge-microstructure</string>
 
     <!-- KeepAlive=true: this is a daemon, not a job. Relaunch on ANY exit
          (crash, OOM, or a death during sleep that the process can't recover from
@@ -47,14 +52,14 @@
     <!-- launchd's capture of the process's stdout/stderr. The collector ALSO
          writes its own timestamped logs under logs/collector_*.log. -->
     <key>StandardOutPath</key>
-    <string>/Users/atharva/Quant Projects/Quant Alpha/alphaforge-microstructure/logs/launchd.out.log</string>
+    <string>__ALPHAFORGE_ROOT__/alphaforge-microstructure/logs/launchd.out.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/atharva/Quant Projects/Quant Alpha/alphaforge-microstructure/logs/launchd.err.log</string>
+    <string>__ALPHAFORGE_ROOT__/alphaforge-microstructure/logs/launchd.err.log</string>
 
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/Users/atharva/Quant Projects/Quant Alpha/alphaforge-microstructure/.venv/bin:/Library/Frameworks/Python.framework/Versions/3.13/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <string>__ALPHAFORGE_ROOT__/alphaforge-microstructure/.venv/bin:/Library/Frameworks/Python.framework/Versions/3.13/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
         <key>LANG</key>
         <string>en_US.UTF-8</string>
     </dict>

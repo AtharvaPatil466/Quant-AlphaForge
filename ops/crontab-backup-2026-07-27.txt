@@ -1,3 +1,6 @@
-30 20 * * 1-5 /Users/atharva/Quant\ Projects/Quant\ Alpha/alphaforge-execution/run_daily.sh
-45 20 * * 1-5 /Users/atharva/Quant\ Projects/Quant\ Alpha/alphaforge-execution/generate_daily_digest.py
-30 2 * * * /bin/sh /Users/atharva/Quant\ Projects/Quant\ Alpha/ops/backup_critical_data.sh >> /tmp/alphaforge_backup.log 2>&1
+# Laptop crontab snapshot (2026-07-27 decommission). __ALPHAFORGE_ROOT__ is a
+# placeholder for the repo root, shell-escaped (spaces as '\ '); substitute it
+# before re-installing with `crontab`.
+30 20 * * 1-5 __ALPHAFORGE_ROOT__/alphaforge-execution/run_daily.sh
+45 20 * * 1-5 __ALPHAFORGE_ROOT__/alphaforge-execution/generate_daily_digest.py
+30 2 * * * /bin/sh __ALPHAFORGE_ROOT__/ops/backup_critical_data.sh >> /tmp/alphaforge_backup.log 2>&1
