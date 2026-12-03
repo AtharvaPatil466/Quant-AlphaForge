@@ -1,19 +1,29 @@
 # Containerized Phase 2 forward paper trader — for VPS deployment (see DEPLOY.md).
 #
-# Build context is the REPO ROOT, not this sub-project: requirements.txt installs
-# the canonical gauntlet package editable from the sibling ../alphaforge-gauntlet,
-# so both trees must be inside the context. The image mirrors the repo layout
-# under /srv so that relative path resolves unchanged.
+# Build context is the REPO ROOT, not this sub-project: the canonical gauntlet
+# package lives in the sibling ../alphaforge-gauntlet, so both trees must be
+# inside the context. The image mirrors the repo layout under /srv.
 #
 #   docker compose -f deploy/docker-compose.yml build
-FROM python:3.13-slim
-
-# Sibling package first — requirements.txt references it as ../alphaforge-gauntlet.
-COPY alphaforge-gauntlet/ /srv/alphaforge-gauntlet/
+#
+# Fully pinned, same scheme as the microstructure collector: base image by tag +
+# multi-arch index digest, every Python dep (transitives included) by == in
+# deploy/requirements.lock, compiled from deploy/requirements.in (command in the
+# lock header). Python 3.13 matches the laptop interpreter that produced the
+# forward record. Bump the base with
+#   docker buildx imagetools inspect python:3.13-slim-trixie
+FROM python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 
 WORKDIR /srv/alphaforge-prediction
-COPY alphaforge-prediction/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+
+# --no-deps installs exactly the lock; pip check fails the build if it is incomplete.
+COPY alphaforge-prediction/deploy/requirements.lock deploy/requirements.lock
+RUN pip install --no-cache-dir --no-deps -r deploy/requirements.lock && pip check
+
+# Gauntlet (afgauntlet) from source on PYTHONPATH: no setuptools build step, so
+# nothing outside the lock is fetched. Its own deps (numpy, pandas) are in the lock.
+COPY alphaforge-gauntlet/afgauntlet/ /srv/alphaforge-gauntlet/afgauntlet/
+ENV PYTHONPATH=/srv/alphaforge-gauntlet
 
 # Source only. data/ is a volume mount — never bake the journal into the image.
 COPY alphaforge-prediction/ingest/     ingest/

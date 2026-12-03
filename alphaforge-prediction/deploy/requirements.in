@@ -1,0 +1,18 @@
+# Runtime inputs for the paper-trader image; compiled to requirements.lock
+# (command in its header). Top-level versions match the laptop interpreter that
+# produced the forward record (ops/system-python-3.13.lock), except pyarrow,
+# which follows ../requirements.txt. The sibling gauntlet package is NOT here:
+# the image puts its source on PYTHONPATH (no build step, nothing unpinned).
+numpy==2.4.2
+pandas==3.0.3
+requests==2.34.2
+pyarrow==26.0.1
+# Transitives held at the laptop's versions too (left free, uv picks
+# python-dateutil 4.x, a major bump). certifi is deliberately free: the CA
+# bundle should be current, not frozen for parity. No tzdata: nothing in the
+# runtime path uses a named time zone (timestamps are UTC).
+charset-normalizer==3.4.7
+idna==3.11
+python-dateutil==2.9.0.post0
+six==1.17.0
+urllib3==2.7.0
