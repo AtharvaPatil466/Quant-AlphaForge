@@ -43,7 +43,7 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 
-from collector.storage import hour_parquet_files
+from collector.storage import day_parquet_files, hour_parquet_files
 
 # ---------------------------------------------------------------------------
 # Thresholds
@@ -95,11 +95,13 @@ def _find_newest_parquet(root: Path) -> tuple[Path | None, float]:
 
 
 def _scan_rows(table_root: Path) -> int:
-    """Count total rows across all parquet files under *table_root*."""
+    """Count rows under *table_root*, each once: via day_parquet_files, so
+    parts a compact file already covers (crash mid-compaction) aren't recounted."""
     if not table_root.exists():
         return 0
     total = 0
-    for p in table_root.rglob("*.parquet"):
+    day_dirs = sorted(p for p in table_root.iterdir() if p.is_dir())
+    for p in (f for d in day_dirs for f in day_parquet_files(d)):
         try:
             meta = pq.read_metadata(p)
             total += meta.num_rows

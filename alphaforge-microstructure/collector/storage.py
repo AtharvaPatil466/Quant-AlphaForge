@@ -41,6 +41,11 @@ Data written before 2026-12 uses the legacy ``<day>/<HH>.parquet`` layout (one
 long-lived ParquetWriter per hour). Readers MUST go through
 ``day_parquet_files`` / ``hour_parquet_files``, which return both layouts.
 
+COMPACTION. ``python -m collector.compact`` (daily) folds each finished hour's
+legacy file + parts into one ``<HH>/compact-<N>.parquet``, N = the newest part
+ns it covers; readers skip everything it covers, so a crash mid-compaction
+never shows a row twice. It also deletes stale ``.tmp`` files.
+
 All timestamps are nanosecond ints. The book snapshot row layout is
 flat — bid_px_1..N, bid_sz_1..N, ask_px_1..N, ask_sz_1..N — for fast
 columnar reads downstream.
@@ -108,15 +113,46 @@ def _trade_schema() -> pa.Schema:
 
 
 PART_PREFIX = "part-"
+COMPACT_PREFIX = "compact-"
 TMP_SUFFIX = ".tmp"
 
 
+def name_ns(path: Path) -> int:
+    """The 19-digit time_ns in ``part-<ns>.parquet`` / ``compact-<ns>.parquet``."""
+    return int(path.name.split("-", 1)[1][: -len(".parquet")])
+
+
+def latest_compact(hour_dir: Path) -> Optional[Path]:
+    """Newest ``compact-<ns>.parquet`` in ``hour_dir``; any older one is a
+    crash leftover it supersedes (see collector.compact)."""
+    compacts = sorted(hour_dir.glob(f"{COMPACT_PREFIX}*.parquet"))
+    return compacts[-1] if compacts else None
+
+
 def hour_parquet_files(day_dir: Path, hour: str) -> list[Path]:
-    """Committed parquet files for one ``HH`` bucket of ``day_dir``: the legacy
-    ``<HH>.parquet`` (if any) first, then ``<HH>/part-*.parquet`` in write order."""
+    """Committed parquet files for one ``HH`` bucket of ``day_dir``, every row
+    exactly once, in write order.
+
+    Uncompacted: the legacy ``<HH>.parquet`` (if any), then ``<HH>/part-*``.
+    Compacted: ``<HH>/compact-<N>.parquet`` holds every row of the legacy file
+    and of all parts with ns <= N, so those are skipped even if a crash left
+    them on disk; parts with ns > N (written after compaction) follow it."""
+    hour_dir = day_dir / hour
+    parts = sorted(hour_dir.glob(f"{PART_PREFIX}*.parquet"))
+    compacted = latest_compact(hour_dir)
+    if compacted is not None:
+        covered = name_ns(compacted)
+        return [compacted] + [p for p in parts if name_ns(p) > covered]
     legacy = day_dir / f"{hour}.parquet"
-    head = [legacy] if legacy.is_file() else []
-    return head + sorted((day_dir / hour).glob("*.parquet"))
+    return ([legacy] if legacy.is_file() else []) + parts
+
+
+def is_published(part: Path) -> bool:
+    """A part is durably on disk as itself or folded into a covering compact file."""
+    if part.is_file():
+        return True
+    compacted = latest_compact(part.parent)
+    return compacted is not None and name_ns(part) <= name_ns(compacted)
 
 
 def day_parquet_files(day_dir: Path) -> list[Path]:
@@ -184,7 +220,9 @@ def load_trade_checkpoint(root: Path) -> Optional[int]:
         # silent cold start would skip trades without recording a gap.
         raise RuntimeError(f"corrupt trade checkpoint {path}: {e}") from e
     pending = state.get("pending_part")
-    if pending and (Path(root) / pending).is_file():
+    # Compaction may have folded the pending part into compact-<N>.parquet;
+    # its rows are still on disk, so resuming before them would duplicate.
+    if pending and is_published(Path(root) / pending):
         return int(state["pending_through"])
     committed = state.get("committed_through")
     return None if committed is None else int(committed)

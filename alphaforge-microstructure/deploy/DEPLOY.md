@@ -103,6 +103,13 @@ propagate), checksum-verified per transfer, skipping files modified in the last
 rclone remote in `deploy/ops.env`; to keep the old flow, point an rclone sftp
 remote at the laptop, where `ops/backup_critical_data.sh` picks it up.
 
+Compaction runs at 02:00, before the backup (`collector.compact`: each finished
+hour becomes one `<HH>/compact-<N>.parquet`, stale `.tmp` files are removed).
+Because the backup is additive, the remote keeps the part files that compaction
+deleted locally, next to the compact file that covers them. That is harmless:
+`hour_parquet_files` skips every part a compact file covers, so a restored copy
+still reads each row exactly once.
+
 ## Alerts
 
 `deploy/deadman.py` (stdlib only, host `python3`), every 15 min from

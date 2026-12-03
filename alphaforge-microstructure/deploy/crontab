@@ -9,6 +9,11 @@ MICRO_DEPLOY=/srv/alphaforge/alphaforge-microstructure/deploy
 
 # Restart the collector when its liveness healthcheck goes unhealthy.
 * * * * *   $MICRO_DEPLOY/autoheal.sh >> /var/log/alphaforge-autoheal.log 2>&1
+# Daily compaction: fold each finished hour's ~120 part files into one
+# compact-<N>.parquet and delete stale .tmp files (collector/compact.py). Runs in
+# the container (same pinned pyarrow) before the backup, so the backup ships
+# compacted hours. Safe while the collector runs: only hours that ended >2h ago.
+0 2 * * *   docker exec alphaforge-collector python -m collector.compact --data-root data >> /var/log/alphaforge-compact.log 2>&1
 # Nightly off-VPS backup of data/ (UTC host clock assumed; any quiet hour works).
 30 2 * * *  $MICRO_DEPLOY/backup.sh   >> /var/log/alphaforge-backup.log 2>&1
 # Dead-man + quality alerts (Telegram/SMTP per deploy/ops.env), de-duplicated.
