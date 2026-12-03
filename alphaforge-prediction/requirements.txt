@@ -1,6 +1,7 @@
 numpy
 pandas
 requests
+pyarrow==26.0.1
 # Canonical gauntlet package (DSR, binary calibration, pre-commit hashing) —
 # installed editable from the sibling sub-project.
 -e ../alphaforge-gauntlet

@@ -16,6 +16,9 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     strategy:
+      # One red suite must not cancel the other ten (that hid every other
+      # suite's status from 2026-05-03 until the pead scipy fix).
+      fail-fast: false
       matrix:
         subdir:
           - alphaforge-python
@@ -56,14 +59,59 @@ jobs:
         # the project as a package. Bare `pytest` does not do this.
         run: python -m pytest tests/ -q
 
+  py-compile:
+    # Byte-compile every tracked .py file, including scripts no test imports.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: py_compile all tracked Python files
+        run: git ls-files -z '*.py' | xargs -0 python -m py_compile
+
+  design-hashes:
+    # Pre-registered design contracts must stay byte-identical to the SHA-256
+    # recorded at certification. Manifest lists only docs whose hash is
+    # recorded in the repo; docs with no recorded hash are not covered.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify design-doc SHA-256 manifest
+        run: sha256sum --strict -c .github/design-hashes.sha256
+
   headline-metrics-diff:
-    # Rebuilds factor_study + marl_rigor artifacts and compares headline
-    # metrics to the committed JSON. Catches silent numerical drift (new
-    # dependency versions, NumPy changes) that tests alone would miss.
-    needs: tests
+    # Rebuilds two research artifacts from PINNED, COMMITTED inputs and diffs
+    # them against references in .github/ci-reference/. Any failed rebuild,
+    # missing artifact, or drift fails the job.
+    #
+    # What this does and does not check:
+    #  - marl-rigor: a real rebuild. research/marl_rigor.py is a pure function
+    #    of the MARL run logs (8 training.jsonl + 3 summary JSONs, ~120 KB),
+    #    committed under ci-reference/marl-rigor-inputs/ (force-added past the
+    #    **/training.jsonl ignore rule). The reference equals the project's
+    #    headline marl_rigor_metrics.json.
+    #  - factor-study: NOT the headline numbers. The real study reads the
+    #    ~190 MB yfinance parquet store (data/quarantine/market/) + PIT
+    #    artifacts, which are not in git, so `make factor-study` cannot run
+    #    here. Instead factor_study_pinned_input.py runs the unmodified
+    #    factor_study.main() on a seeded synthetic panel (Mulberry32 GBM,
+    #    legacy 50-name universe). That guards the code path and its
+    #    dependency numerics, not the real-data results.
+    # Regenerate a reference only for an intended change: rerun the step
+    # below and copy the rebuilt JSON over the reference in the same commit.
+    # Independent of `tests` so one red suite can't silently skip this check.
     runs-on: ubuntu-latest
     env:
       ALPHAFORGE_GLOBAL_SEED: 42
+      # factor_study.py seeds its Sharpe bootstraps with abs(hash((label,
+      # name))); str hashing is salted per process, so without this the
+      # bootstrap CIs differ on every run.
+      PYTHONHASHSEED: '0'
     steps:
       - uses: actions/checkout@v4
 
@@ -73,27 +121,28 @@ jobs:
           python-version: '3.12'
           cache: pip
 
-      - name: Install all deps
+      - name: Install deps
+        # marl_rigor.py needs only numpy + scipy, pinned identically here;
+        # skips the multi-GB torch install from alphaforge-marl.
         run: |
           python -m pip install --upgrade pip
-          for d in alphaforge-python alphaforge-marl alphaforge-execution; do
-            if [ -f "$d/requirements.txt" ]; then
-              pip install -r "$d/requirements.txt"
-            fi
-          done
-          pip install pytest
+          pip install -r alphaforge-python/requirements.txt
 
-      - name: Snapshot committed headline metrics
+      - name: Rebuild headline artifacts from pinned inputs
         run: |
-          mkdir -p /tmp/ci-diff
-          for f in \
-              alphaforge-python/research/out/factor_study_results.json \
-              alphaforge-marl/research/out/marl_rigor_metrics.json; do
-            [ -f "$f" ] && cp "$f" "/tmp/ci-diff/$(basename "$f").committed" || true
-          done
+          cp -R .github/ci-reference/marl-rigor-inputs/. alphaforge-marl/
+          make marl-rigor
+          python .github/scripts/factor_study_pinned_input.py
 
-      - name: Rebuild headline artifacts
-        run: make factor-study marl-rigor || true
-
-      - name: Diff headline metrics
+      - name: Diff against committed references
         run: python .github/scripts/diff_headline_metrics.py
+
+      - name: Upload rebuilt artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: headline-artifacts
+          path: |
+            alphaforge-python/research/out/factor_study_results.json
+            alphaforge-marl/research/out/marl_rigor_metrics.json
+          if-no-files-found: warn
