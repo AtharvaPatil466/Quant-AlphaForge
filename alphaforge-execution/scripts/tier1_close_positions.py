@@ -92,7 +92,8 @@ def process_account(label: str, db: Path, api_env: str, secret_env: str,
 
     summary = {
         "label": label,
-        "account_id": str(acct.id),
+        # Masked: this audit log is committed; the label already names the account.
+        "account_id": "..." + str(acct.id)[-4:],
         "equity_before": float(acct.equity),
         "n_positions": len(positions),
         "positions": [

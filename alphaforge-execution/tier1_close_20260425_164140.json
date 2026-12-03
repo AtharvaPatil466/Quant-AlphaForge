@@ -4,7 +4,7 @@
   "results": [
     {
       "label": "momentum",
-      "account_id": "444f0015-7293-44ae-8ebf-2dd0cc8b0745",
+      "account_id": "...0745",
       "equity_before": 103081.9,
       "n_positions": 5,
       "positions": [
@@ -74,7 +74,7 @@
     },
     {
       "label": "marl",
-      "account_id": "8d21b131-8fce-485d-aa6a-f9984b0dafe7",
+      "account_id": "...afe7",
       "equity_before": 100609.06,
       "n_positions": 5,
       "positions": [

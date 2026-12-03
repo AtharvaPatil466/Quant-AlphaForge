@@ -69,8 +69,8 @@ State at pause time (pre-close):
 
 | Account     | Account ID                              | Equity     | Positions                              |
 |-------------|------------------------------------------|------------|----------------------------------------|
-| momentum    | 444f0015-7293-44ae-8ebf-2dd0cc8b0745    | $103,081.90 | AAPL, AVGO, META, MSFT, NVDA (5)       |
-| marl        | 8d21b131-8fce-485d-aa6a-f9984b0dafe7    | $100,609.06 | AAPL, AVGO, GOOGL, MSFT, NVDA (5)      |
+| momentum    | (redacted, ...0745)                     | $103,081.90 | AAPL, AVGO, META, MSFT, NVDA (5)       |
+| marl        | (redacted, ...afe7)                     | $100,609.06 | AAPL, AVGO, GOOGL, MSFT, NVDA (5)      |
 
 Both accounts will sit fully cash-equivalent for the duration of Tier 1.
 Re-launching live trading requires removing `.halt` and satisfying the
