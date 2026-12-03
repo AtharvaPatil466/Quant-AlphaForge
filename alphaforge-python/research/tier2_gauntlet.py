@@ -39,7 +39,7 @@ if str(PROJECT_DIR) not in sys.path:
 
 from research.factor_study import (
     BOOT_BLOCKS, OOS_WINDOWS,
-    load_panel, load_sector_map, build_factor_panels, sector_neutralize,
+    load_study_panels, load_sector_map, build_factor_panels, sector_neutralize,
     prepare_analysis_returns, quintile_backtest_from_returns,
     ann_sharpe, ann_return, max_drawdown, stationary_bootstrap_sharpe,
     slice_metrics,
@@ -172,7 +172,7 @@ def per_window_metrics(net: pd.Series, ref: pd.DataFrame) -> Dict[str, dict]:
 def main() -> int:
     t0 = time.time()
     print(f"[{time.time()-t0:6.1f}s] Loading PIT close + volume panels...")
-    close, volume = load_panel()
+    close, volume, marks = load_study_panels()
     sector_map = load_sector_map(list(close.columns))
     print(f"          baseline universe: {close.shape[1]} tickers, "
           f"{close.shape[0]} days")
@@ -193,7 +193,7 @@ def main() -> int:
     import importlib
     import research.factor_study as fs
     importlib.reload(fs)
-    analysis_returns, ref = fs.prepare_analysis_returns(close)
+    analysis_returns, ref = fs.prepare_analysis_returns(marks)
     if ref is None:
         print("ERROR: reference factors not loaded; cannot compute alpha.",
               file=sys.stderr)

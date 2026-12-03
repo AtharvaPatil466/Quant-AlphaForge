@@ -42,7 +42,7 @@ if str(PROJECT_DIR) not in sys.path:
 
 from research.factor_study import (
     BOOT_BLOCKS, BOOT_REPS, OOS_WINDOWS,
-    load_panel, load_sector_map, build_factor_panels, sector_neutralize,
+    load_study_panels, load_sector_map, build_factor_panels, sector_neutralize,
     prepare_analysis_returns, quintile_backtest_from_returns,
     ann_sharpe, ann_return, max_drawdown, stationary_bootstrap_sharpe,
     slice_metrics,
@@ -185,7 +185,7 @@ def full_metrics(net: pd.Series) -> Dict[str, float]:
 def main() -> int:
     t0 = time.time()
     print(f"[{time.time()-t0:5.1f}s] Loading PIT panel...")
-    close, volume = load_panel()
+    close, volume, marks = load_study_panels()
     sector_map = load_sector_map(list(close.columns))
     print(f"          universe: {close.shape[1]} tickers, {close.shape[0]} days")
 
@@ -195,7 +195,7 @@ def main() -> int:
                        for n, p in raw_factors.items()}
 
     print(f"[{time.time()-t0:5.1f}s] Loading analysis returns...")
-    analysis_returns, ref = prepare_analysis_returns(close)
+    analysis_returns, ref = prepare_analysis_returns(marks)
     mode = "residualized" if ref is not None else "raw"
     print(f"          analysis_returns_mode = {mode}")
 

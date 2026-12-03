@@ -84,7 +84,6 @@ IMPACT_BPS_PER_UNIT_TURNOVER = 10.0
 # variants so the reader can see the sector-tilt contribution.
 SECTOR_MAP = {s.ticker: s.sector for s in REAL_TICKER_SPECS}
 UNIVERSE_MODE = os.getenv("ALPHAFORGE_FACTOR_STUDY_UNIVERSE_MODE", "pit").strip().lower()
-PIT_MIN_ROWS_PER_TICKER = int(os.getenv("ALPHAFORGE_PIT_MIN_ROWS_PER_TICKER", str(252 * 3)))
 RESIDUALIZE_RETURNS = os.getenv("ALPHAFORGE_FACTOR_STUDY_RESIDUALIZE", "0").strip().lower() in {
     "1", "true", "yes", "on"
 }
@@ -98,27 +97,26 @@ CV_EMBARGO_PCT = 0.01
 
 # ---------- data ----------
 def load_panel(universe_mode: str = UNIVERSE_MODE) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    close, volume, _ = load_study_panels(universe_mode)
+    return close, volume
+
+
+def load_study_panels(universe_mode: str = UNIVERSE_MODE):
+    """Return member-only inputs for ranking and unrestricted close prices for valuation."""
     if universe_mode == "pit":
         close_pt = load_pit_field_panel(
             field="Adj Close",
             start_date=STUDY_START,
             end_date=STUDY_END,
-            min_rows=PIT_MIN_ROWS_PER_TICKER,
         )
         volume_pt = load_pit_field_panel(
             field="Volume",
             start_date=STUDY_START,
             end_date=STUDY_END,
-            min_rows=PIT_MIN_ROWS_PER_TICKER,
         )
         closes = close_pt.panel.sort_index()
         volumes = volume_pt.panel.reindex(index=closes.index, columns=closes.columns)
-        valid = (closes.notna().sum(axis=0) >= PIT_MIN_ROWS_PER_TICKER) & (
-            volumes.notna().sum(axis=0) >= PIT_MIN_ROWS_PER_TICKER
-        )
-        closes = closes.loc[:, valid]
-        volumes = volumes.loc[:, valid]
-        return closes, volumes
+        return closes, volumes, close_pt.raw_panel.reindex_like(closes)
 
     loader = MarketDataLoader()
     history: Dict[str, pd.DataFrame] = {}
@@ -145,7 +143,7 @@ def load_panel(universe_mode: str = UNIVERSE_MODE) -> Tuple[pd.DataFrame, pd.Dat
     valid = closes.notna().all(axis=0) & volumes.notna().all(axis=0)
     closes = closes.loc[:, valid]
     volumes = volumes.loc[:, valid]
-    return closes, volumes
+    return closes, volumes, closes
 
 
 def load_sector_map(tickers: List[str], universe_mode: str = UNIVERSE_MODE) -> Dict[str, str]:
@@ -196,7 +194,9 @@ def prepare_analysis_returns(
     computation), but returns it ALONGSIDE raw returns rather than
     replacing them.
     """
-    raw_returns = close.pct_change()
+    # Carry a stale mark until an observed price realizes the entire intervening move.
+    # Permanently missing liquidation proceeds remain unidentified.
+    raw_returns = close.ffill().pct_change(fill_method=None).where(close.notna())
     if not residualize:
         return raw_returns, None
     if not reference_factor_path:
@@ -230,14 +230,14 @@ def build_factor_panels(close: pd.DataFrame, volume: pd.DataFrame) -> Dict[str, 
     return; beta is estimated in a 60-day rolling window.
     """
     mom = (close.shift(21) - close.shift(252)) / close.shift(252)
-    mr5 = -close.pct_change(5)
+    mr5 = -close.pct_change(5, fill_method=None)
     vs  = (volume.rolling(5).mean() - volume.rolling(20).mean()) / volume.rolling(20).mean()
     rsi = (rsi14(close) - 50.0) / 50.0
-    ed  = close.pct_change(10)  # "Earnings Drift" JS proxy: 10d return
+    ed  = close.pct_change(10, fill_method=None)  # "Earnings Drift" JS proxy: 10d return
 
     # Amihud illiquidity: |r| / $volume, averaged over 20 days, × 1e6.
     # Higher score → less liquid → canonical illiquidity-premium long side.
-    daily_ret = close.pct_change()
+    daily_ret = close.pct_change(fill_method=None)
     dollar_vol = (close * volume).clip(lower=1.0)
     illiq = (daily_ret.abs() / dollar_vol).rolling(20).mean() * 1e6
 
@@ -266,7 +266,7 @@ def build_factor_panels(close: pd.DataFrame, volume: pd.DataFrame) -> Dict[str, 
     # score (Ang/Hodrick/Xing/Zhang 2006). Mirrors factors/low_volatility.py.
     low_vol = -log_ret.rolling(60).std() * math.sqrt(252)
 
-    return {
+    panels = {
         "Momentum (12-1)": mom,
         "Mean Reversion (5d)": mr5,
         "Volume Surge": vs,
@@ -277,6 +277,8 @@ def build_factor_panels(close: pd.DataFrame, volume: pd.DataFrame) -> Dict[str, 
         "Residual Reversal (5d)": resid_rev,
         "Low Volatility": low_vol,
     }
+    eligible = close.notna() & volume.notna()
+    return {name: panel.where(eligible) for name, panel in panels.items()}
 
 
 def sector_neutralize(factor: pd.DataFrame, sector_map: Dict[str, str]) -> pd.DataFrame:
@@ -343,7 +345,7 @@ def quintile_backtest(
 ) -> Dict[str, object]:
     return quintile_backtest_from_returns(
         factor,
-        close.pct_change(),
+        close.pct_change(fill_method=None),
         holding_period=holding_period,
     )
 
@@ -399,6 +401,7 @@ def quintile_backtest_from_returns(
         weights_short.loc[dt] = cur_short
 
     # Day-over-day returns on held positions
+    missing_held = asset_returns.isna() & ((weights_long + weights_short).shift(1).fillna(0) > 0)
     rets = asset_returns.fillna(0.0)
     q5 = (weights_long.shift(1).fillna(0.0) * rets).sum(axis=1)
     q1 = (weights_short.shift(1).fillna(0.0) * rets).sum(axis=1)
@@ -443,6 +446,7 @@ def quintile_backtest_from_returns(
         "turnover": turnover_s,
         "quintile_returns": q_all,
         "rebal_dates": list(rebal_dates),
+        "unpriced_held_asset_days": int(missing_held.sum().sum()),
     }
 
 
@@ -476,7 +480,7 @@ def deflated_sharpe_ratio(sr_observed: float, n_obs: int, sr_candidates: List[fl
 
 # ---------- baselines ----------
 def equal_weight_benchmark(close: pd.DataFrame) -> pd.Series:
-    return equal_weight_benchmark_from_returns(close.pct_change())
+    return equal_weight_benchmark_from_returns(close.pct_change(fill_method=None))
 
 
 def equal_weight_benchmark_from_returns(asset_returns: pd.DataFrame) -> pd.Series:
@@ -485,7 +489,7 @@ def equal_weight_benchmark_from_returns(asset_returns: pd.DataFrame) -> pd.Serie
 
 def random_long_short_baseline(close: pd.DataFrame, n_seeds: int = N_BASELINE_SEEDS, holding_period: int = HOLDING_PERIOD_DAYS) -> Dict[str, float]:
     return random_long_short_baseline_from_returns(
-        close.pct_change(),
+        close.pct_change(fill_method=None),
         n_seeds=n_seeds,
         holding_period=holding_period,
     )
@@ -495,23 +499,22 @@ def random_long_short_baseline_from_returns(
     asset_returns: pd.DataFrame,
     n_seeds: int = N_BASELINE_SEEDS,
     holding_period: int = HOLDING_PERIOD_DAYS,
+    *, eligible: pd.DataFrame | None = None,
 ) -> Dict[str, float]:
-    rets = asset_returns.fillna(0.0)
-    rebal_idx = np.arange(0, len(asset_returns), holding_period)
+    # Today's selection first earns tomorrow's return. Missing held marks are carried.
+    returns = asset_returns.fillna(0.0).to_numpy()
+    tradable = (eligible if eligible is not None else asset_returns.notna()).to_numpy()
     sharpes = []
     for seed in range(n_seeds):
         rng = np.random.default_rng(seed)
-        daily = np.zeros(len(asset_returns))
-        long_set = short_set = None
-        for i in range(len(asset_returns)):
-            if i in rebal_idx:
-                tickers = asset_returns.columns.to_numpy()
-                rng.shuffle(tickers)
-                q = len(tickers) // N_QUINTILES
-                long_set = tickers[:q]
-                short_set = tickers[-q:]
-            if long_set is not None and i > 0:
-                daily[i] = rets.iloc[i][long_set].mean() - rets.iloc[i][short_set].mean()
+        daily = np.zeros(len(returns))
+        for i in range(0, len(returns), holding_period):
+            tickers = rng.permutation(np.flatnonzero(tradable[i]))
+            q = len(tickers) // N_QUINTILES
+            if q:
+                period = slice(i + 1, i + 1 + holding_period)
+                daily[period] = (returns[period][:, tickers[:q]].mean(axis=1)
+                                 - returns[period][:, tickers[-q:]].mean(axis=1))
         s = pd.Series(daily, index=asset_returns.index)
         sharpes.append(ann_sharpe(s))
     arr = np.array(sharpes)
@@ -597,6 +600,7 @@ def _run_variant(label: str, factors: Dict[str, pd.DataFrame],
             "net": {"sharpe": ann_sharpe(ls_net), "ann_return": ann_return(ls_net),
                     "max_drawdown": max_drawdown(ls_net),
                     "avg_turnover_per_rebal": float(bt["turnover"][bt["turnover"] > 0].mean())},
+            "unpriced_held_asset_days": bt["unpriced_held_asset_days"],
             "quintile_annualized_returns": q_rets,
             "ic_decay": ic_stats,
             "n_days": int(len(ls_net)),
@@ -631,7 +635,7 @@ def main():
         f"[{time.time()-t0:5.1f}s] Loading {UNIVERSE_MODE} parquet panel "
         f"({STUDY_START} → {STUDY_END})..."
     )
-    close, volume = load_panel()
+    close, volume, marks = load_study_panels()
     sector_map = load_sector_map(list(close.columns))
     print(f"          universe: {close.shape[1]} tickers, {close.shape[0]} trading days")
 
@@ -641,7 +645,7 @@ def main():
     print(f"[{time.time()-t0:5.1f}s] Building sector-neutral variant (D2)...")
     neutral_factors = {n: sector_neutralize(p, sector_map) for n, p in raw_factors.items()}
 
-    analysis_returns, reference_factors = prepare_analysis_returns(close)
+    analysis_returns, reference_factors = prepare_analysis_returns(marks)
     analysis_mode = "residualized" if RESIDUALIZE_RETURNS else "raw"
     print(f"[{time.time()-t0:5.1f}s] Analysis-return mode: {analysis_mode}")
     fwd = build_forward_returns(analysis_returns)
@@ -754,11 +758,14 @@ def main():
 
     # --- baselines + regime split (computed on the raw variant as before) ---
     print(f"[{time.time()-t0:5.1f}s] Baseline: equal-weight...")
-    ew = equal_weight_benchmark_from_returns(analysis_returns).loc[raw_net[list(raw_factors)[0]].index]
+    eligible = close.notna() & volume.notna()
+    held = eligible.shift(1, fill_value=False)
+    ew = (analysis_returns.fillna(0).where(held).mean(axis=1).fillna(0)
+          .loc[raw_net[list(raw_factors)[0]].index])
     eq_metrics = {"sharpe": ann_sharpe(ew), "ann_return": ann_return(ew),
                   "max_drawdown": max_drawdown(ew)}
     print(f"[{time.time()-t0:5.1f}s] Baseline: random long-short ({N_BASELINE_SEEDS} seeds)...")
-    rand_metrics = random_long_short_baseline_from_returns(analysis_returns)
+    rand_metrics = random_long_short_baseline_from_returns(analysis_returns, eligible=eligible)
     best = max(raw_factors, key=lambda n: raw_results[n]["net"]["sharpe"])
     print(f"[{time.time()-t0:5.1f}s] Regime split on best factor: {best}")
     regime = regime_split(raw_net[best], ew)
@@ -836,78 +843,32 @@ def write_report(s: dict):
     A("")
     A("## Abstract")
     A("")
-    A("We evaluate five cross-sectional equity factors used by the AlphaForge engine "
-      "(Momentum 12-1, 5-day Mean Reversion, Volume Surge, RSI Divergence, 10-day Earnings Drift) "
-      "on a local parquet store of adjusted OHLCV data. "
-      "For each factor we report Spearman IC and IC decay, a quintile-spread backtest with "
-      "realistic transaction costs, stationary-bootstrap Sharpe confidence intervals, and "
-      "the Deflated Sharpe Ratio (Bailey & López de Prado, 2014) accounting for the 5-factor trial set. "
-      "Random long-short and equal-weight baselines provide the null. "
-      "The goal is an honest assessment of whether any of these textbook signals has "
-      "cost-adjusted, statistically credible edge in this universe.")
-    if c.get("analysis_returns_mode") == "residualized":
-        A("")
-        A("All IC and portfolio metrics are computed on no-look-ahead FF5+UMD residual returns, "
-          "not raw returns. This is the Phase-3 alpha-isolation path.")
-    A("")
-    A("## Headline Findings")
+    A(f"We evaluate {len(s['factors'])} cross-sectional factors over the period above. "
+      "The table reports full-period descriptive metrics. The Phase 4 decision uses "
+      "sector-neutral portfolios in two separate out-of-sample windows.")
     A("")
     best_name = s["best_factor"]
-    best_m = s["factors"][best_name]
-    best_dsr = best_m["net"]["deflated_sharpe"]["dsr"]
-    ic_h1 = best_m["ic_decay"].get("1", best_m["ic_decay"].get(1, {}))
-    ic_h63 = best_m["ic_decay"].get("63", best_m["ic_decay"].get(63, {}))
-    A(f"1. **{best_name} is the only signal with a clean IC decay curve.** Its IC rises "
-      f"monotonically from {ic_h1.get('mean_ic', 0):+.4f} (t={ic_h1.get('ic_t', 0):+.2f}) at h=1 "
-      f"to {ic_h63.get('mean_ic', 0):+.4f} (t={ic_h63.get('ic_t', 0):+.2f}) at h=63. Quintile "
-      f"returns are monotonic (Q5 − Q1 positive). The four other factors have IC t-stats that "
-      f"do not survive at monthly and quarterly horizons.")
-    A("2. **Transaction costs destroy the short-horizon factors.** Mean Reversion, Volume Surge, "
-      "RSI Divergence, and Earnings Drift all flip positions aggressively each rebalance "
-      "(turnover ≈ 3× monthly vs Momentum's ≈ 0.9×). After commission + half-spread + impact, "
-      "their net Sharpes are negative with bootstrap CIs that exclude zero on the wrong side.")
-    A(f"3. **Even {best_name} does not clear the deflation bar.** Net Sharpe is "
-      f"{best_m['net']['sharpe']:+.2f} with a 95% bootstrap CI spanning zero, and the Deflated "
-      f"Sharpe Ratio is **{best_dsr:.2f}** — far below the 0.95 conventional threshold for a "
-      "credibly non-zero Sharpe after multiple testing.")
-    A(f"4. **Equal-weight beats every factor overlay.** A dumb equal-weight basket of "
-      f"the same study universe earns {s['baselines']['equal_weight']['sharpe']:+.2f} Sharpe and "
-      f"{s['baselines']['equal_weight']['ann_return']:+.1%} annualized — well above any long-short "
-      "net Sharpe in this study. The universe's beta is the dominant source of return; none of "
-      "these factor overlays add credible alpha *on this universe, net of costs*.")
-    rg = s["regime_split_best"]
-    A(f"5. **Momentum's regime dependency is textbook.** In low-vol regimes the long-short runs at "
-      f"{rg['low_vol']['sharpe']:+.2f} Sharpe; in high-vol regimes it runs at "
-      f"{rg['high_vol']['sharpe']:+.2f}. Consistent with the known momentum-crash literature "
-      "(Daniel & Moskowitz 2016).")
-    A("")
-    A("**Interpretation.** This does *not* prove momentum has no edge in equities — it shows the "
-      "JS-parity formulation on this study universe, net of costs, has no credible "
-      "edge *in this specific study*. A real signal-discovery workflow would: (a) expand to 500+ "
-      "point-in-time names, (b) sector- and beta-neutralize, (c) test on a held-out period never "
-      "used for any tuning choice, and (d) compare against a Fama-French-5 risk model to isolate "
-      "true alpha.")
+    A(f"The highest full-period raw-factor net Sharpe was "
+      f"{s['factors'][best_name]['net']['sharpe']:+.2f} for {best_name}. "
+      f"The equal-weight benchmark returned a Sharpe of "
+      f"{s['baselines']['equal_weight']['sharpe']:+.2f}.")
     A("")
     A("## Data & Methodology")
     A("")
     if c.get("universe_mode") == "pit":
-        A(f"- **Universe.** {c['universe_size']} PIT-aware S&P 500 members with at least "
-          f"{PIT_MIN_ROWS_PER_TICKER} usable OHLCV rows in the quarantine parquet store. "
-          "Membership is masked by the Phase-1 event log; delisted or missing names remain "
-          "explicit coverage gaps instead of being silently dropped from the substrate.")
+        A(f"- **Universe.** {c['universe_size']} tickers with price data. Each ranking uses "
+          "observed member closes and volume on the decision date and the factor's own lookback. "
+          "Held positions use available post-removal prices until rebalance.")
     else:
         A(f"- **Universe.** {c['universe_size']} US large-caps from the AlphaForge real-data manifest "
           "(Technology, Healthcare, Finance, Consumer, Energy). Only tickers with full history over the "
           "study window are retained. Known survivorship caveat: the universe is defined as of today, "
           "not point-in-time; delisted peers are not included. This biases returns upward.")
-    A(f"- **Period.** {c['start']} → {c['end']} ({c['trading_days']} trading days). The first 252 "
-      "trading days are consumed as warmup for the 12-1 momentum lookback; all reported metrics "
-      "are post-warmup.")
+    A(f"- **Period.** {c['start']} to {c['end']} ({c['trading_days']} trading days). "
+      "Each factor has its own warmup.")
     if c.get("analysis_returns_mode") == "residualized":
-        A(f"- **Risk model.** Daily returns are residualized with a no-look-ahead rolling "
-          f"FF5+UMD model (window={c['residual_window']}, min_obs={c['residual_min_obs']}). "
-          "The study therefore measures alpha after removing broad market, size, value, "
-          "profitability, investment, and momentum exposures.")
+        A("- **Risk model.** FF5 plus momentum regression is applied to formed portfolios. "
+          "Factor ranks and security returns used to construct them are observed inputs.")
     A(f"- **Factor construction.** Each factor is computed daily per ticker using the JS-parity "
       "formulas in `alphaforge-python/factors/`. Raw scores are z-scored cross-sectionally at each rebalance.")
     A(f"- **Portfolios.** Cross-sectional quintiles ({c['n_quintiles']} buckets). Long top quintile, "
@@ -951,7 +912,7 @@ def write_report(s: dict):
     A("")
     A("## Deflated Sharpe Ratio")
     A("")
-    A(f"With 5 factor trials, the Sharpe threshold a random strategy would hit by chance (SR₀) is "
+    A(f"With {len(s['factors'])} full-period factor trials, the Sharpe threshold a random strategy would hit by chance (SR₀) is "
       f"non-zero. DSR converts the observed Sharpe into a probability that the true Sharpe exceeds zero "
       f"*after* deflating for the number of trials.")
     A("")
@@ -988,19 +949,17 @@ def write_report(s: dict):
     A("")
     A("## Honest Limitations")
     A("")
-    A("1. **Survivorship bias.** The universe is today's surviving large-caps. Real point-in-time "
-      "index membership (e.g., S&P 500 historical constituents) would include delisted names and "
-      "lower realized returns by ~1–2% per year on the long-only baseline.")
+    A("1. **Incomplete price coverage.** The PIT audit records 226 of 881 ever-members "
+      "without prices. Missing marks on held positions carry zero daily P&L until a new price "
+      "arrives. A missing final payout is unknown. The net bias depends on the side held. "
+      "Per-factor unpriced held asset-days are in the JSON output. Legacy mode selects survivors.")
     A("2. **No borrow costs.** Short-leg returns assume free, unlimited borrow. For non-mega-cap "
       "names a 20–100 bp annual borrow fee is typical and erodes the short alpha.")
     A("3. **Cost model is static.** A real impact model scales with ADV, spread with volatility, "
       "and fees with venue. Our single-parameter model is a rough proxy.")
-    A("4. **Small universe.** 50 tickers means quintile buckets are 10 names — cross-sectional IC "
-      "t-stats are noisier than on a 500-name universe. Results should be reproduced on a broader "
-      "universe before any capital decision.")
-    A("5. **No risk model.** Returns are not neutralized against sector or style factors, so reported "
-      "alpha may be partly explained by sector tilts (especially for Momentum and Low-Vol variants).")
-    A("6. **Trials beyond this study.** DSR here deflates for 5 factors. The full AlphaForge search "
+    A("4. **Coverage varies.** Cross-sectional sample sizes vary with price coverage and factor lookback.")
+    A("5. **Factor exposures.** Raw portfolio returns retain systematic exposures. The gate reports the evaluation basis separately.")
+    A("6. **Trials beyond this study.** The full-period DSR uses the factor panel under evaluation. The full AlphaForge search "
       "(MARL hyperparameters, reward mixes, curriculum stages, ablations) is a much larger trial "
       "set — that headline MARL Sharpe should be deflated against its own full trial count, not 5.")
     A("")

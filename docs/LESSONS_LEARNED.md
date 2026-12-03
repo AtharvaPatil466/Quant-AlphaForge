@@ -1,6 +1,6 @@
 # Building a Point-in-Time Universe from Scratch: Lessons from 90 Hours of Wikipedia Scraping
 
-*What I learned building survivorship-bias-free S&P 500 membership data without paying for it.*
+*What I learned building historical S&P 500 membership data without paying for it.*
 
 ---
 

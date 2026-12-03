@@ -28,7 +28,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--characteristics", required=True, help="Local CSV/parquet with date,ticker,market_cap,book_to_market,profitability,investment")
     p.add_argument("--start", default="2016-01-04")
     p.add_argument("--end", default="2025-12-31")
-    p.add_argument("--min-rows", type=int, default=252 * 3)
+    p.add_argument("--min-rows", type=int, default=1, help="Minimum observed member closes through the formation date")
     p.add_argument("--out-json", default="research/out/phase3_ff5_validation.json")
     return p.parse_args()
 
@@ -52,11 +52,11 @@ def main() -> int:
         field="Adj Close",
         start_date=args.start,
         end_date=args.end,
-        min_rows=args.min_rows,
     )
     close = close_pt.panel
-    valid = close.notna().sum(axis=0) >= args.min_rows
-    close = close.loc[:, valid]
+    if args.min_rows < 1:
+        raise ValueError("--min-rows must be positive")
+    close = close.where(close.notna().cumsum() >= args.min_rows)
 
     chars = load_characteristics_table(args.characteristics)
     reference = load_reference_factor_table(args.reference)
@@ -66,7 +66,7 @@ def main() -> int:
     gated = corr.loc[corr.index.intersection(GATED_FACTORS)]
     bounded = corr.loc[corr.index.intersection(BOUNDED_FACTORS)]
 
-    gate_passed = (not gated.empty) and bool((gated["correlation"] >= GATE_THRESHOLD).all())
+    gate_passed = bool((gated["correlation"].reindex(GATED_FACTORS) >= GATE_THRESHOLD).all())
 
     payload = {
         "config": {
@@ -99,10 +99,8 @@ def main() -> int:
     if gated.empty:
         print("FAIL: no gated factors found in correlation table.")
         return 1
-    failing = gated[gated["correlation"] < GATE_THRESHOLD]
-    if not failing.empty:
-        print(f"FAIL: gated factor(s) below {GATE_THRESHOLD}: "
-              f"{', '.join(failing.index.tolist())}.")
+    if not gate_passed:
+        print(f"FAIL: incomplete or sub-threshold correlations (required ≥ {GATE_THRESHOLD}).")
         return 1
     print(f"PASS: all gated factors (MKT/HML/UMD) clear {GATE_THRESHOLD}. "
           f"Bounded factors documented in PHASE3_VALIDATION_RESULT.md.")
