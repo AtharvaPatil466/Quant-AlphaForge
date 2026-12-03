@@ -59,6 +59,31 @@ jobs:
         # the project as a package. Bare `pytest` does not do this.
         run: python -m pytest tests/ -q
 
+  py-compile:
+    # Byte-compile every tracked .py file, including scripts no test imports.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: py_compile all tracked Python files
+        run: git ls-files -z '*.py' | xargs -0 python -m py_compile
+
+  design-hashes:
+    # Pre-registered design contracts must stay byte-identical to the SHA-256
+    # recorded at certification. Manifest lists only docs whose hash is
+    # recorded in the repo; docs with no recorded hash are not covered.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify design-doc SHA-256 manifest
+        run: sha256sum --strict -c .github/design-hashes.sha256
+
   headline-metrics-diff:
     # Rebuilds factor_study + marl_rigor artifacts and compares headline
     # metrics to the committed JSON. Catches silent numerical drift (new
