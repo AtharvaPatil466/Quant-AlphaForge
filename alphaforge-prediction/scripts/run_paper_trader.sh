@@ -15,9 +15,12 @@
 #     (NOT a hardcoded cwd) so launchd's WorkingDirectory cannot misroute it.
 #   - uses the FULL python3.13 path (Homebrew 3.14 has broken pyexpat).
 #   - appends timestamped stdout/stderr to data/paper/logs/<cmd>-YYYYMMDD.log.
-#   - takes an atomic mkdir(2) lock so an overlapping run of the same command
-#     cannot collide (the journal is append-only + fsync'd, but two concurrent
-#     --place passes would waste API calls and risk interleaved logs).
+#   - takes ONE atomic mkdir(2) lock shared by place AND reconcile, so the two
+#     never overlap. They used to take separate locks: on 2026-08-13 a place
+#     appended 7 entries while reconcile was building the scorecard from an
+#     earlier read of the journal, leaving it permanently stale (687 vs 694).
+#     A run that finds the lock held waits for it (PAPER_TRADER_LOCK_WAIT_SECS,
+#     default 1800) rather than skipping, so a reconcile is delayed, not lost.
 #   - exits nonzero on any failure.
 
 set -euo pipefail
@@ -58,27 +61,41 @@ mkdir -p "$LOG_DIR"
 LOG_FILE="$LOG_DIR/${CMD}-$(date +%Y%m%d).log"
 
 # ---------------------------------------------------------------------------
-# Atomic lock (mkdir is atomic on POSIX; no flock/shlock dependency).
-# Stale-lock guard: if the lock is older than 1h, assume a crashed run and clear.
+# One atomic lock for BOTH commands (mkdir is atomic on POSIX; no flock
+# dependency). Wait for a held lock; clear it if older than 1h (crashed run).
 # ---------------------------------------------------------------------------
-LOCK_DIR="$PROJECT_DIR/data/paper/.${CMD}.lock"
+LOCK_DIR="$PROJECT_DIR/data/paper/.paper_trader.lock"
+LOCK_WAIT_SECS="${PAPER_TRADER_LOCK_WAIT_SECS:-1800}"
+LOCK_POLL_SECS="${PAPER_TRADER_LOCK_POLL_SECS:-5}"
+LOCK_STALE_SECS=3600
 
-if [ -d "$LOCK_DIR" ]; then
+clear_stale_lock() {
+  local lock_mtime age
+  [ -d "$LOCK_DIR" ] || return 0
   # mtime epoch seconds: BSD/macOS `stat -f %m`, GNU/Linux `stat -c %Y`.
-  if lock_mtime=$(stat -f %m "$LOCK_DIR" 2>/dev/null || stat -c %Y "$LOCK_DIR" 2>/dev/null); then
-    now=$(date +%s)
-    age=$(( now - lock_mtime ))
-    if [ "$age" -gt 3600 ]; then
-      echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) WARN clearing stale ${CMD} lock (age ${age}s)" >> "$LOG_FILE"
-      rmdir "$LOCK_DIR" 2>/dev/null || true
-    fi
+  lock_mtime=$(stat -f %m "$LOCK_DIR" 2>/dev/null || stat -c %Y "$LOCK_DIR" 2>/dev/null) || return 0
+  age=$(( $(date +%s) - lock_mtime ))
+  if [ "$age" -gt "$LOCK_STALE_SECS" ]; then
+    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) WARN clearing stale lock (age ${age}s)" >> "$LOG_FILE"
+    rmdir "$LOCK_DIR" 2>/dev/null || true
   fi
-fi
+}
 
-if ! mkdir "$LOCK_DIR" 2>/dev/null; then
-  echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) SKIP ${CMD} already running (lock held: $LOCK_DIR)" >> "$LOG_FILE"
-  exit 0
-fi
+mkdir -p "$(dirname "$LOCK_DIR")"
+deadline=$(( $(date +%s) + LOCK_WAIT_SECS ))
+waited=0
+until mkdir "$LOCK_DIR" 2>/dev/null; do
+  if [ "$(date +%s)" -ge "$deadline" ]; then
+    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) SKIP ${CMD} lock still held after ${LOCK_WAIT_SECS}s ($LOCK_DIR)" >> "$LOG_FILE"
+    exit 0
+  fi
+  if [ "$waited" -eq 0 ]; then
+    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) WAIT ${CMD} for lock ($LOCK_DIR)" >> "$LOG_FILE"
+    waited=1
+  fi
+  clear_stale_lock
+  sleep "$LOCK_POLL_SECS"
+done
 
 # Always release the lock on exit, regardless of success/failure.
 cleanup() { rmdir "$LOCK_DIR" 2>/dev/null || true; }

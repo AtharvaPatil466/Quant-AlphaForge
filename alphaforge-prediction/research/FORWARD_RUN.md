@@ -36,8 +36,11 @@ Each scheduled invocation goes through `scripts/run_paper_trader.sh`, which:
   where `<forward-flags>` are the diagnosed forward config (see "Forward config" below),
 - appends a framed, timestamped block of stdout+stderr to
   `data/paper/logs/<cmd>-YYYYMMDD.log`,
-- holds an atomic `mkdir(2)` lock (`data/paper/.<cmd>.lock`) so overlapping runs
-  of the same command cannot collide (stale locks > 1h are auto-cleared),
+- holds ONE atomic `mkdir(2)` lock (`data/paper/.paper_trader.lock`) shared by
+  `place` and `reconcile`, so they never overlap (a reconcile that read the
+  journal while a place appended to it left the scorecard stale on 2026-08-13).
+  A run that finds the lock held waits up to `PAPER_TRADER_LOCK_WAIT_SECS`
+  (default 1800) before logging SKIP; stale locks > 1h are auto-cleared,
 - exits nonzero on failure.
 
 ### Forward config (diagnosed 2026-06-17)

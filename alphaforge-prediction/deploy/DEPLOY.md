@@ -34,12 +34,13 @@ once at start and builds the scorecard from that in-memory copy. On 2026-08-13
 the last reconcile ran from before 20:55:21Z to 20:57:31Z (its 57 settlements
 are stamped 20:55:30Z–20:57:31Z). A `place` run overlapped it and appended the
 last 7 entries at 20:55:21Z, after reconcile had loaded the journal. `place` and
-`reconcile` take separate locks, so nothing stopped the overlap. Nothing has
-rebuilt the scorecard since, so it still shows 687 = 694 − 7, and
+`reconcile` took separate locks then, so nothing stopped the overlap. Nothing
+has rebuilt the scorecard since, so it still shows 687 = 694 − 7, and
 564 = 687 − 123. Check against the journal count above, never the scorecard.
-The first VPS reconcile (step 5) rewrites it to 694 placed / 571 open. The cron
-schedule below never overlaps the two jobs; a manual run during a scheduled one
-can.
+The first VPS reconcile (step 5) rewrites it to 694 placed / 571 open.
+`run_paper_trader.sh` now takes one lock shared by both commands and waits for
+it (up to 30 min) instead of skipping, so a manual run during a scheduled one
+queues behind it rather than overlapping.
 
 ## Steps
 
