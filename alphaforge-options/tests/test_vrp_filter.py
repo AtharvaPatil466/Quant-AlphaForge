@@ -1,8 +1,7 @@
 """Tests for alphaforge-options/signals/vrp_filter.py.
 
-Uses real on-disk data from alphaforge-vix/data/ where accessible,
-but falls back to synthetic DataFrames for CI portability.
-Network-touching tests are marked skip.
+VIX comes from the tracked CBOE CSV in alphaforge-vix/data/; SPY comes from
+the seeded synthetic parquet in conftest.py (the real Yahoo file is gitignored).
 """
 import numpy as np
 import pandas as pd
@@ -209,33 +208,36 @@ class TestMonthlyCycleDates:
 # ---------------------------------------------------------------------------
 
 @pytest.mark.skipif(not DATA_AVAILABLE, reason="alphaforge-vix data not on disk")
-class TestRealData:
+class TestVrpPanel:
+    """Real CBOE VIX (tracked CSV) + synthetic SPY (conftest fixture)."""
+
     def test_load_vix_returns_series(self):
         vix = load_vix()
         assert isinstance(vix, pd.Series)
         assert len(vix) > 1000
 
-    def test_load_spy_returns_df(self):
-        spy = load_spy()
+    def test_load_spy_returns_df(self, synthetic_spy_parquet):
+        spy = load_spy(synthetic_spy_parquet)
         assert "close" in spy.columns and "adj_close" in spy.columns
         assert len(spy) > 1000
 
-    def test_build_vrp_panel_columns(self):
-        panel = build_vrp_panel()
+    def test_build_vrp_panel_columns(self, synthetic_spy_parquet):
+        panel = build_vrp_panel(spy_parquet=synthetic_spy_parquet)
         for col in ("vix", "realized_vol", "vrp", "spy_close"):
             assert col in panel.columns, f"Missing column: {col}"
 
-    def test_build_vrp_panel_no_nans(self):
-        panel = build_vrp_panel()
+    def test_build_vrp_panel_no_nans(self, synthetic_spy_parquet):
+        panel = build_vrp_panel(spy_parquet=synthetic_spy_parquet)
         assert not panel.isnull().any().any()
 
-    def test_panel_covers_is_window(self):
-        panel = build_vrp_panel()
+    def test_panel_covers_is_window(self, synthetic_spy_parquet):
+        panel = build_vrp_panel(spy_parquet=synthetic_spy_parquet)
         assert panel.index[0] <= pd.Timestamp("2004-06-01")
         assert panel.index[-1] >= pd.Timestamp("2014-12-31")
 
-    def test_vrp_predominantly_positive(self):
-        # Historical stylized fact: VRP > 0 roughly 70-75% of trading days
-        panel = build_vrp_panel()
+    def test_vrp_predominantly_positive(self, synthetic_spy_parquet):
+        # Stylized fact: VRP > 0 roughly 70-75% of trading days. With synthetic
+        # SPY this checks the panel arithmetic against real VIX, not the fact.
+        panel = build_vrp_panel(spy_parquet=synthetic_spy_parquet)
         frac_positive = (panel["vrp"] > 0).mean()
         assert frac_positive > 0.55
