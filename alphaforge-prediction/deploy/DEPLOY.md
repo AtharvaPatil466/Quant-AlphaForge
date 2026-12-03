@@ -79,8 +79,9 @@ can.
    crontab header first — `crontab FILE` replaces the whole table:
 
        sudo apt install rclone && rclone config      # if BACKUP_DEST is a remote
-       cp deploy/ops.env.example deploy/ops.env      # set BACKUP_DEST
+       cp deploy/ops.env.example deploy/ops.env      # set BACKUP_DEST + alert channel
        sudo deploy/backup_journal.sh                 # must end "ok ... lines=817"
+       python3 deploy/deadman.py --dry-run           # see Alerts
        sudo crontab deploy/crontab
        sudo crontab -l     # verify
 
@@ -100,6 +101,42 @@ It snapshots complete lines only (safe mid-append), uploads
 it back and requires an identical sha256 and line count, else it exits 1. One
 dated copy per day, never pruned (~0.4 MB each). Restore = copy the newest
 dated file back to `data/paper/journal.jsonl` and re-run the count check above.
+
+## Alerts
+
+`deploy/deadman.py` (stdlib only, host `python3`), every 30 min from
+`deploy/crontab`:
+
+    */30 * * * *  python3 $DEPLOY_DIR/deadman.py >> /var/log/alphaforge-papertrader-deadman.log 2>&1
+
+| Key | Fires when | Default |
+|---|---|---|
+| `place` | no `END place exit=0` line in `data/paper/logs/place-*.log` for `DEADMAN_PLACE_HOURS` | 25 h (12 h schedule gap + two failed runs) |
+| `reconcile` | same for `reconcile-*.log`, `DEADMAN_RECONCILE_HOURS` | 49 h |
+| `journal` | `journal.jsonl` unwritten for `DEADMAN_JOURNAL_HOURS` | 168 h |
+
+Why not journal writes alone: `place` appends only when a sweep finds a
+contract it hasn't traded, and `reconcile` only when one settles. From
+2026-06-17 to 2026-07-27 the laptop ran place 3x/day (38 days of logs) but the
+journal was written on 7 days, with a 14-day gap while every job was healthy. A
+journal-only check short enough to cover the 12 h between runs would page
+almost daily. The run logs show whether the jobs work. `journal` is a slower
+signal that accumulation has stalled.
+
+Configure in `deploy/ops.env` (copy `ops.env.example`): `ALERT_CHANNEL=telegram`
++ `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID`, or `ALERT_CHANNEL=smtp` +
+`SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_TO`. One
+message when the problem set changes, a reminder every `ALERT_REPEAT_HOURS`
+(24) while it persists, one RECOVERED when it clears (state in
+`deploy/.deadman_state.json`). A failed send exits 2 and is retried next run.
+
+    python3 deploy/deadman.py --dry-run     # print what would be sent; state untouched
+    python3 deploy/deadman.py --self-test   # asserts staleness + de-dup logic
+
+Right after cutover the carried-over laptop logs and journal are months old, so
+expect one ALERT. It clears once the step-5 reconcile and the first scheduled
+`place` succeed. An on-host script cannot report its own host's death: set
+`HEALTHCHECKS_URL` (pinged every run) for an external dead-man.
 
 ## Back out
 

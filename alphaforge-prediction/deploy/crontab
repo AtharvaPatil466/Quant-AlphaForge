@@ -21,3 +21,5 @@ DEPLOY_DIR=/srv/alphaforge/alphaforge-prediction/deploy
 
 # Off-VPS journal backup, after the day's last place (21:00) and reconcile (23:30).
 50 23 * * *      $DEPLOY_DIR/backup_journal.sh >> /var/log/alphaforge-journal-backup.log 2>&1
+# Dead-man alerts (Telegram/SMTP per deploy/ops.env), de-duplicated.
+*/30 * * * *     python3 $DEPLOY_DIR/deadman.py >> /var/log/alphaforge-papertrader-deadman.log 2>&1

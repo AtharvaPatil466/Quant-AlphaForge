@@ -78,9 +78,10 @@ work for both `<day>/<HH>.parquet` and `<day>/<HH>/part-<ns>.parquet`.
        docker compose -f deploy/docker-compose.yml up -d
        docker compose -f deploy/docker-compose.yml ps   # "healthy" within ~2 min
 
-5. Backup + autoheal (+ alerts, below): `cp deploy/ops.env.example deploy/ops.env`,
-   set `BACKUP_DEST` (`rclone config` first for a remote), test once with
-   `sudo deploy/backup.sh`, then edit `MICRO_DEPLOY` in `deploy/crontab` and
+5. Backup + autoheal + alerts: `cp deploy/ops.env.example deploy/ops.env`,
+   set `BACKUP_DEST` (`rclone config` first for a remote) and the alert channel
+   (see Alerts), test with `sudo deploy/backup.sh` and
+   `python3 deploy/deadman.py --dry-run`, then edit `MICRO_DEPLOY` in `deploy/crontab` and
    `sudo crontab deploy/crontab` (read its header if the Kalshi trader shares
    the host — `crontab FILE` replaces the whole table).
 6. Only after the VPS collector shows OK health for 24h: stop the laptop agent
@@ -101,6 +102,34 @@ propagate), checksum-verified per transfer, skipping files modified in the last
 10 min (the file being written goes out the next night). Destination is any
 rclone remote in `deploy/ops.env`; to keep the old flow, point an rclone sftp
 remote at the laptop, where `ops/backup_critical_data.sh` picks it up.
+
+## Alerts
+
+`deploy/deadman.py` (stdlib only, host `python3`), every 15 min from
+`deploy/crontab`:
+
+    */15 * * * * python3 $MICRO_DEPLOY/deadman.py >> /var/log/alphaforge-collector-deadman.log 2>&1
+
+| Key | Fires when | Default |
+|---|---|---|
+| `book_snapshots` / `trades` | no new parquet in that stream for `DEADMAN_HOURS` (autoheal restarts aren't fixing it) | 1 h |
+| `quality` | `QUALITY_CMD` (strict `collector.health_check` via `docker exec`) exits ≥ `QUALITY_ALERT_RC` | rc ≥ 2 (CRITICAL) |
+
+Configure in `deploy/ops.env` (copy `ops.env.example`): `ALERT_CHANNEL=telegram`
++ `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID`, or `ALERT_CHANNEL=smtp` +
+`SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_TO`. One
+message when the problem set changes, a reminder every `ALERT_REPEAT_HOURS`
+(24) while it persists, one RECOVERED when it clears (state in
+`deploy/.deadman_state.json`). A failed send exits 2 and is retried next run.
+
+    python3 deploy/deadman.py --dry-run     # print what would be sent; state untouched
+    python3 deploy/deadman.py --self-test   # asserts staleness + de-dup logic
+
+Expect one `quality` alert on a fresh host (no 24h of buckets yet); it
+recovers after ~22h. An on-host script cannot report its own host's death:
+set `HEALTHCHECKS_URL` (pinged every run) and healthchecks.io alerts when the
+pings stop — reuse the laptop watchdog's check so the dead-man follows the
+collector.
 
 ## Restart-clock decision (user call, not ops)
 

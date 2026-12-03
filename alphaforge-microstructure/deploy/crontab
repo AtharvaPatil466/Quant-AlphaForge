@@ -11,3 +11,5 @@ MICRO_DEPLOY=/srv/alphaforge/alphaforge-microstructure/deploy
 * * * * *   $MICRO_DEPLOY/autoheal.sh >> /var/log/alphaforge-autoheal.log 2>&1
 # Nightly off-VPS backup of data/ (UTC host clock assumed; any quiet hour works).
 30 2 * * *  $MICRO_DEPLOY/backup.sh   >> /var/log/alphaforge-backup.log 2>&1
+# Dead-man + quality alerts (Telegram/SMTP per deploy/ops.env), de-duplicated.
+*/15 * * * * python3 $MICRO_DEPLOY/deadman.py >> /var/log/alphaforge-collector-deadman.log 2>&1
