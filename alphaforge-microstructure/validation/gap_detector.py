@@ -29,15 +29,15 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import numpy as np
 
+from collector.storage import day_parquet_files
+
 
 def _load_range(folder: Path, start: date_t, end: date_t):
     tables = []
     d = start
     while d <= end:
-        day_dir = folder / d.isoformat()
-        if day_dir.exists():
-            for p in sorted(day_dir.glob("*.parquet")):
-                tables.append(pq.read_table(p, columns=["local_ts_ns"]))
+        for p in day_parquet_files(folder / d.isoformat()):
+            tables.append(pq.read_table(p, columns=["local_ts_ns"]))
         d += timedelta(days=1)
     if not tables:
         return None

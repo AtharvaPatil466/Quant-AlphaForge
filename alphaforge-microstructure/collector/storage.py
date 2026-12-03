@@ -1,23 +1,35 @@
-"""Rolling parquet writer for book snapshots and trade events.
+"""Crash-safe hourly parquet store for book snapshots and trade events.
 
 Layout under the root data directory:
 
     data/
       book_snapshots/
         2026-05-17/
-          14.parquet   # all snapshots whose local_ts hour-bucket is 14:00 UTC
-          15.parquet
-          ...
+          14/
+            part-1779026400123456000.parquet   # one immutable file per flush
+            part-1779026430123456000.parquet
+          15/ ...
+          13.parquet                           # LEGACY: one file per hour
       trades/
         2026-05-17/
-          14.parquet
-          ...
-      _gaps.jsonl      # one line per resync / gap event, append-only
+          14/part-<time_ns>.parquet ...
+      _gaps.jsonl                # one line per resync / gap event, append-only
+      _trades_checkpoint.json    # trade-poller resume cursor (see below)
 
-Files are rolled hourly: when the local timestamp crosses an hour boundary
-we flush the current writer and open a new one. The writer batches in
-memory and flushes every FLUSH_INTERVAL_SECONDS (or on roll). A crash
-loses at most one flush interval of data.
+Path pattern: ``<root>/<table>/<YYYY-MM-DD>/<HH>/part-<19-digit time_ns>.parquet``
+where the hour bucket is the row's ``local_ts_ns`` hour (UTC). Part names sort
+in write order. Rows are batched in memory and flushed every
+FLUSH_INTERVAL_SECONDS, on hour roll, and on close; a hard kill loses at most
+the unflushed buffer (the trade poller re-fetches it from the checkpoint).
+
+Each flush writes ``<HH>/.part-<time_ns>.parquet.tmp`` (fsync'd), then
+``os.replace``s it to the final name and fsyncs the directory, so a finished
+part is complete or absent -- never truncated -- and a restart in the same hour
+adds parts instead of overwriting. Temp files never match ``*.parquet``.
+
+Data written before 2026-12 uses the legacy ``<day>/<HH>.parquet`` layout (one
+long-lived ParquetWriter per hour). Readers MUST go through
+``day_parquet_files`` / ``hour_parquet_files``, which return both layouts.
 
 All timestamps are nanosecond ints. The book snapshot row layout is
 flat — bid_px_1..N, bid_sz_1..N, ask_px_1..N, ask_sz_1..N — for fast
@@ -28,6 +40,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -81,14 +94,74 @@ def _trade_schema() -> pa.Schema:
     ])
 
 
+# --- on-disk layout ----------------------------------------------------------
+
+
+PART_PREFIX = "part-"
+TMP_SUFFIX = ".tmp"
+
+
+def hour_parquet_files(day_dir: Path, hour: str) -> list[Path]:
+    """Committed parquet files for one ``HH`` bucket of ``day_dir``: the legacy
+    ``<HH>.parquet`` (if any) first, then ``<HH>/part-*.parquet`` in write order."""
+    legacy = day_dir / f"{hour}.parquet"
+    head = [legacy] if legacy.is_file() else []
+    return head + sorted((day_dir / hour).glob("*.parquet"))
+
+
+def day_parquet_files(day_dir: Path) -> list[Path]:
+    """Committed parquet files for one ``YYYY-MM-DD`` directory, in hour order,
+    across both the legacy and the part-per-flush layout. Temp files excluded."""
+    if not day_dir.is_dir():
+        return []
+    hours = {p.stem for p in day_dir.glob("*.parquet")}
+    hours |= {p.name for p in day_dir.iterdir() if p.is_dir()}
+    return [f for h in sorted(hours) for f in hour_parquet_files(day_dir, h)]
+
+
+def _fsync_dir(path: Path) -> None:
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _new_part_path(hour_dir: Path) -> Path:
+    """A part name not yet on disk. Bumping past an existing name (clock step
+    backwards across a restart) keeps os.replace from ever clobbering data."""
+    ns = time.time_ns()
+    while (hour_dir / f"{PART_PREFIX}{ns:019d}.parquet").exists():
+        ns += 1
+    return hour_dir / f"{PART_PREFIX}{ns:019d}.parquet"
+
+
+def _tmp_path(final: Path) -> Path:
+    return final.with_name(f".{final.name}{TMP_SUFFIX}")
+
+
+def _write_durable_tmp(table: pa.Table, tmp: Path) -> None:
+    with tmp.open("wb") as f:
+        pq.write_table(table, f, compression="zstd")
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def _commit(tmp: Path, final: Path) -> None:
+    """Atomically publish ``tmp`` as ``final`` and make the rename durable
+    (including the hour/day directory entries, which may be new)."""
+    os.replace(tmp, final)
+    for d in (final.parent, final.parent.parent, final.parent.parent.parent):
+        _fsync_dir(d)
+
+
 # --- writer -----------------------------------------------------------------
 
 
 @dataclass
 class _BucketWriter:
-    path: Path
+    hour_dir: Path
     schema: pa.Schema
-    writer: Optional[pq.ParquetWriter] = None
     rows: list[dict] = None
     last_flush_ns: int = 0
 
@@ -100,26 +173,26 @@ class _BucketWriter:
     def append(self, row: dict) -> None:
         self.rows.append(row)
 
-    def flush(self) -> None:
+    def flush(self) -> Optional[Path]:
+        """Write buffered rows as one new immutable part; return its path."""
         if not self.rows:
-            return
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+            return None
+        self.hour_dir.mkdir(parents=True, exist_ok=True)
         table = pa.Table.from_pylist(self.rows, schema=self.schema)
-        if self.writer is None:
-            self.writer = pq.ParquetWriter(self.path, self.schema, compression="zstd")
-        self.writer.write_table(table)
-        self.rows.clear()
+        final = _new_part_path(self.hour_dir)
+        tmp = _tmp_path(final)
+        _write_durable_tmp(table, tmp)
+        _commit(tmp, final)
+        self.rows = []
         self.last_flush_ns = time.time_ns()
+        return final
 
     def close(self) -> None:
         self.flush()
-        if self.writer is not None:
-            self.writer.close()
-            self.writer = None
 
 
 class ParquetStore:
-    """Append-only hourly-rolling parquet store for book + trades + gaps."""
+    """Append-only, crash-safe hourly parquet store for book + trades + gaps."""
 
     def __init__(self, root: Path, levels: int = BOOK_LEVELS) -> None:
         self.root = Path(root)
@@ -139,8 +212,8 @@ class ParquetStore:
         if bucket != self._current_book_hour:
             if self._book_writer is not None:
                 self._book_writer.close()
-            path = self.root / "book_snapshots" / bucket[:10] / f"{bucket[11:13]}.parquet"
-            self._book_writer = _BucketWriter(path=path, schema=self._book_schema)
+            hour_dir = self.root / "book_snapshots" / bucket[:10] / bucket[11:13]
+            self._book_writer = _BucketWriter(hour_dir=hour_dir, schema=self._book_schema)
             self._current_book_hour = bucket
 
         row = {
@@ -171,8 +244,8 @@ class ParquetStore:
         if bucket != self._current_trade_hour:
             if self._trade_writer is not None:
                 self._trade_writer.close()
-            path = self.root / "trades" / bucket[:10] / f"{bucket[11:13]}.parquet"
-            self._trade_writer = _BucketWriter(path=path, schema=self._trade_schema)
+            hour_dir = self.root / "trades" / bucket[:10] / bucket[11:13]
+            self._trade_writer = _BucketWriter(hour_dir=hour_dir, schema=self._trade_schema)
             self._current_trade_hour = bucket
 
         self._trade_writer.append({

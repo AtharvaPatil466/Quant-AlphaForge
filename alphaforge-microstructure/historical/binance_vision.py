@@ -53,6 +53,8 @@ import requests
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from collector.storage import day_parquet_files
+
 
 log = logging.getLogger(__name__)
 
@@ -260,7 +262,7 @@ def ingest_day(
     the day already exists, the day is skipped entirely (idempotency).
     """
     day_dir = out_root / "trades" / d.isoformat()
-    if skip_existing and day_dir.exists() and any(day_dir.glob("*.parquet")):
+    if skip_existing and day_parquet_files(day_dir):
         return {"date": d.isoformat(), "skipped": True}
 
     payload = fetch_archive(symbol, d, session=session, verify_checksum=verify_checksum)

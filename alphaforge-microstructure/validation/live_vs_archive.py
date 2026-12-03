@@ -1,7 +1,8 @@
 """Cross-check live-collector trades against Binance Vision archive trades.
 
 The live collector and the archive loader both write into
-`data/trades/YYYY-MM-DD/HH.parquet` with the same schema. They derive
+`data/trades/YYYY-MM-DD/` (live: `HH/part-*.parquet`; archive and legacy
+live: `HH.parquet`) with the same schema. They derive
 from different sources (WebSocket aggTrade stream vs daily archive ZIP)
 and *should* agree on `agg_trade_id`, `price`, `size`, `is_buyer_maker`,
 and `exchange_ts_ns` for every trade.
@@ -34,12 +35,11 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import numpy as np
 
+from collector.storage import day_parquet_files
+
 
 def _load_trades_for_day(root: Path, day: date_t) -> Optional[pa.Table]:
-    day_dir = root / "trades" / day.isoformat()
-    if not day_dir.exists():
-        return None
-    files = sorted(day_dir.glob("*.parquet"))
+    files = day_parquet_files(root / "trades" / day.isoformat())
     if not files:
         return None
     return pa.concat_tables([pq.read_table(p) for p in files])

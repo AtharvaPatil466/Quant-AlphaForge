@@ -23,8 +23,11 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 import requests
+
+from collector.storage import hour_parquet_files
 
 
 FAPI_REST_DEPTH = "https://fapi.binance.com/fapi/v1/depth"
@@ -43,13 +46,13 @@ def _fetch_rest_snapshot(symbol: str, limit: int = 20) -> dict:
 def _nearest_local_book(
     book_dir: Path, target_ts_ns: int, levels: int = 20
 ) -> dict | None:
-    """Read the parquet file for the target hour, return the row with the
+    """Read the parquet files for the target hour, return the row with the
     closest local_ts_ns (and last_update_id close to target)."""
     dt = datetime.fromtimestamp(target_ts_ns / 1e9, tz=timezone.utc)
-    path = book_dir / dt.strftime("%Y-%m-%d") / f"{dt.strftime('%H')}.parquet"
-    if not path.exists():
+    files = hour_parquet_files(book_dir / dt.strftime("%Y-%m-%d"), dt.strftime("%H"))
+    if not files:
         return None
-    table = pq.read_table(path)
+    table = pa.concat_tables([pq.read_table(p) for p in files])
     df = table.to_pandas()
     if df.empty:
         return None

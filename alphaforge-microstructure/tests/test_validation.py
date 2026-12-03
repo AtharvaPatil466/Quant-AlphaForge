@@ -228,3 +228,82 @@ def test_gap_detector_finds_injected_gap(tmp_path, monkeypatch):
     rc = gd.main()
     # A 5s gap in ~20s of data is ~25% — fails the 0.1% threshold
     assert rc == 1
+
+
+# --- every reader handles the part-per-flush layout ------------------------
+#
+# The collector now writes <table>/<day>/<HH>/part-<ns>.parquet; legacy data is
+# <table>/<day>/<HH>.parquet. One hour may hold both (legacy collector, then a
+# mid-hour restart on the new one). Each reader must see every row of both.
+
+
+def _mixed_layout(root: Path) -> int:
+    """Hour 00 legacy book+trade files, plus hour 00 and 01 parts. Returns base_ns."""
+    from collector.book import BookSnapshot
+    from collector.binance_ws import TradeEvent
+    from collector.storage import ParquetStore
+
+    base_ns = int(datetime(2026, 5, 18, 0, 0, tzinfo=timezone.utc).timestamp() * 1e9)
+    sec = 1_000_000_000
+    _write_book(root / "book_snapshots" / "2026-05-18" / "00.parquet", [
+        {"exchange_ts_ns": base_ns + i * sec, "local_ts_ns": base_ns + i * sec,
+         "last_update_id": i, "mid": 100.0, "spread": 1.0} for i in range(5)])
+    _write_trades(root / "trades" / "2026-05-18" / "00.parquet", [
+        {"exchange_ts_ns": base_ns + 500_000_000, "local_ts_ns": base_ns + 500_000_000,
+         "agg_trade_id": 1, "price": 100.0, "size": 0.1, "is_buyer_maker": False}])
+
+    store = ParquetStore(root)
+    for i, t in enumerate([base_ns + 5 * sec, base_ns + 3600 * sec + sec]):
+        store.write_book_snapshot(BookSnapshot(
+            exchange_ts_ns=t, local_ts_ns=t, last_update_id=100 + i,
+            bids=[(99.0, 1.0)], asks=[(101.0, 1.0)]))
+        store.write_trade(TradeEvent(
+            exchange_ts_ns=t + 1, local_ts_ns=t + 1, agg_trade_id=2 + i,
+            price=100.0, size=0.1, is_buyer_maker=False))
+    store.close()
+    return base_ns
+
+
+def test_readers_see_legacy_and_part_files(tmp_path, monkeypatch, capsys):
+    import json
+    import sys
+    from collector import health_check as hc
+    from collector import status
+    from validation import book_snapshot_check as bsc
+    from validation import gap_detector as gd
+    from validation import live_vs_archive as lva
+    from validation import temporal_alignment as ta
+
+    base_ns = _mixed_layout(tmp_path)
+    day = date_t(2026, 5, 18)
+
+    trades = lva._load_trades_for_day(tmp_path, day)
+    assert sorted(trades.column("agg_trade_id").to_pylist()) == [1, 2, 3]
+    assert len(ta._load_day(tmp_path / "trades", day)) == 3
+    assert len(ta._load_day(tmp_path / "book_snapshots", day)) == 7
+    assert len(gd._load_range(tmp_path / "book_snapshots", day, day)) == 7
+
+    scan = status._scan_table_dir(tmp_path / "trades")
+    assert scan["rows"] == 3 and scan["files"] == 3 and scan["skipped"] == 0
+
+    # Newest book row in hour 00 lives in a part file, not the legacy file.
+    near = bsc._nearest_local_book(tmp_path / "book_snapshots", base_ns + 5 * 1_000_000_000)
+    assert int(near["row"]["last_update_id"]) == 100
+
+    now = datetime(2026, 5, 18, 2, 30, tzinfo=timezone.utc)
+    missing = hc._find_missing_buckets(tmp_path / "book_snapshots", now)
+    assert "2026-05-18/00" not in missing and "2026-05-18/01" not in missing
+    assert "2026-05-17/23" in missing
+
+    monkeypatch.setattr(sys, "argv", ["gap_detector", "--data-root", str(tmp_path),
+                                      "--start", "2026-05-18", "--end", "2026-05-18"])
+    gd.main()
+    assert json.loads(capsys.readouterr().out)["snapshots"] == 7
+
+
+def test_historical_skip_existing_sees_part_layout(tmp_path):
+    from historical import binance_vision as bv
+
+    _mixed_layout(tmp_path)
+    out = bv.ingest_day("BTCUSDT", date_t(2026, 5, 18), tmp_path, skip_existing=True)
+    assert out == {"date": "2026-05-18", "skipped": True}

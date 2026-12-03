@@ -23,14 +23,11 @@ from pathlib import Path
 import pyarrow.parquet as pq
 import numpy as np
 
+from collector.storage import day_parquet_files
+
 
 def _load_day(folder: Path, day: date_t):
-    day_dir = folder / day.isoformat()
-    if not day_dir.exists():
-        return None
-    tables = []
-    for p in sorted(day_dir.glob("*.parquet")):
-        tables.append(pq.read_table(p))
+    tables = [pq.read_table(p) for p in day_parquet_files(folder / day.isoformat())]
     if not tables:
         return None
     import pyarrow as pa
