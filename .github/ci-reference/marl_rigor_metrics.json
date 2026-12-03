@@ -1,0 +1,28 @@
+{
+  "n_trials": 100,
+  "sharpe_distribution": {
+    "min": -1.6785900197711598,
+    "median": 0.0,
+    "mean": 0.17422473230022323,
+    "max": 6.741239417718579,
+    "std": 0.9912186057506663
+  },
+  "headline_sharpe_in_sample": 6.741239417718579,
+  "mean_oos_sharpe": 0.7213166039849099,
+  "n_oos_days": 251,
+  "dsr_in_sample": {
+    "dsr": 0.9999730355571603,
+    "sr0_annualized": 2.5083806715074397
+  },
+  "dsr_oos_mean": {
+    "dsr": 0.037616571871173766,
+    "sr0_annualized": 2.5083806715074397
+  },
+  "baseline_excess_sharpe_stats": {
+    "n": 76,
+    "mean": -1.1264490700568774,
+    "median": -0.8252017858047695,
+    "max": 0.0,
+    "share_positive": 0.0
+  }
+}

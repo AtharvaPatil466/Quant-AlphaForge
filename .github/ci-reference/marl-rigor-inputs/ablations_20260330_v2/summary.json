@@ -1,0 +1,140 @@
+{
+  "cache_date": "2026-03-29",
+  "results": [
+    {
+      "name": "larger_network",
+      "description": "More capacity while keeping the rest of the conservative recipe intact.",
+      "checkpoint_dir": "ablations_20260330_v2/larger_network",
+      "final_generation": 8,
+      "final_best_fitness": 1.486852518560394,
+      "final_mean_fitness": -0.9185177705397302,
+      "best_val_eval": {
+        "mean_sharpe": 1.6499459595919048,
+        "std_sharpe": 0.36917582489042433,
+        "mean_return": 0.08550444777069752,
+        "mean_max_dd": 0.038815133085706444,
+        "mean_win_rate": 0.7166666666666667,
+        "best_sharpe": 2.071911178199152,
+        "worst_sharpe": 1.065904615125074,
+        "n_episodes": 5,
+        "checkpoint": "ablations_20260330_v2/larger_network/checkpoint_best_val.pt",
+        "val_sharpe": 6.741239417718579
+      },
+      "best_stable_eval": {
+        "mean_sharpe": 1.6499459595919048,
+        "std_sharpe": 0.36917582489042433,
+        "mean_return": 0.08550444777069752,
+        "mean_max_dd": 0.038815133085706444,
+        "mean_win_rate": 0.7166666666666667,
+        "best_sharpe": 2.071911178199152,
+        "worst_sharpe": 1.065904615125074,
+        "n_episodes": 5,
+        "checkpoint": "ablations_20260330_v2/larger_network/checkpoint_best_stable.pt",
+        "val_sharpe": 6.741239417718579
+      },
+      "winner_label": "best_val",
+      "winner_eval": {
+        "mean_sharpe": 1.6499459595919048,
+        "std_sharpe": 0.36917582489042433,
+        "mean_return": 0.08550444777069752,
+        "mean_max_dd": 0.038815133085706444,
+        "mean_win_rate": 0.7166666666666667,
+        "best_sharpe": 2.071911178199152,
+        "worst_sharpe": 1.065904615125074,
+        "n_episodes": 5,
+        "checkpoint": "ablations_20260330_v2/larger_network/checkpoint_best_val.pt",
+        "val_sharpe": 6.741239417718579
+      }
+    },
+    {
+      "name": "base_longer",
+      "description": "Current strict-real conservative setup with more training runway.",
+      "checkpoint_dir": "ablations_20260330_v2/base_longer",
+      "final_generation": 8,
+      "final_best_fitness": 2.770483603583335,
+      "final_mean_fitness": 0.20836703045001218,
+      "best_val_eval": {
+        "mean_sharpe": 1.4223935472420068,
+        "std_sharpe": 0.2316546244883329,
+        "mean_return": 0.06859791419946451,
+        "mean_max_dd": 0.04221086664364041,
+        "mean_win_rate": 0.6333333333333333,
+        "best_sharpe": 1.8010477493695216,
+        "worst_sharpe": 1.1056473189003297,
+        "n_episodes": 5,
+        "checkpoint": "ablations_20260330_v2/base_longer/checkpoint_best_val.pt",
+        "val_sharpe": 6.542453515996387
+      },
+      "best_stable_eval": {
+        "mean_sharpe": 1.4223935472420068,
+        "std_sharpe": 0.2316546244883329,
+        "mean_return": 0.06859791419946451,
+        "mean_max_dd": 0.04221086664364041,
+        "mean_win_rate": 0.6333333333333333,
+        "best_sharpe": 1.8010477493695216,
+        "worst_sharpe": 1.1056473189003297,
+        "n_episodes": 5,
+        "checkpoint": "ablations_20260330_v2/base_longer/checkpoint_best_stable.pt",
+        "val_sharpe": 6.542453515996387
+      },
+      "winner_label": "best_val",
+      "winner_eval": {
+        "mean_sharpe": 1.4223935472420068,
+        "std_sharpe": 0.2316546244883329,
+        "mean_return": 0.06859791419946451,
+        "mean_max_dd": 0.04221086664364041,
+        "mean_win_rate": 0.6333333333333333,
+        "best_sharpe": 1.8010477493695216,
+        "worst_sharpe": 1.1056473189003297,
+        "n_episodes": 5,
+        "checkpoint": "ablations_20260330_v2/base_longer/checkpoint_best_val.pt",
+        "val_sharpe": 6.542453515996387
+      }
+    },
+    {
+      "name": "reward_softened",
+      "description": "Slightly softer no-trade penalties to encourage selective participation.",
+      "checkpoint_dir": "ablations_20260330_v2/reward_softened",
+      "final_generation": 8,
+      "final_best_fitness": 3.18425377345711,
+      "final_mean_fitness": 0.26395478725553695,
+      "best_val_eval": {
+        "mean_sharpe": 0.0,
+        "std_sharpe": 0.0,
+        "mean_return": 0.0,
+        "mean_max_dd": 0.0,
+        "mean_win_rate": 0.0,
+        "best_sharpe": 0.0,
+        "worst_sharpe": 0.0,
+        "n_episodes": 5,
+        "checkpoint": "ablations_20260330_v2/reward_softened/checkpoint_best_val.pt",
+        "val_sharpe": -1.2549999999999952
+      },
+      "best_stable_eval": {
+        "mean_sharpe": 0.0,
+        "std_sharpe": 0.0,
+        "mean_return": 0.0,
+        "mean_max_dd": 0.0,
+        "mean_win_rate": 0.0,
+        "best_sharpe": 0.0,
+        "worst_sharpe": 0.0,
+        "n_episodes": 5,
+        "checkpoint": "ablations_20260330_v2/reward_softened/checkpoint_best_stable.pt",
+        "val_sharpe": -1.2549999999999952
+      },
+      "winner_label": "best_val",
+      "winner_eval": {
+        "mean_sharpe": 0.0,
+        "std_sharpe": 0.0,
+        "mean_return": 0.0,
+        "mean_max_dd": 0.0,
+        "mean_win_rate": 0.0,
+        "best_sharpe": 0.0,
+        "worst_sharpe": 0.0,
+        "n_episodes": 5,
+        "checkpoint": "ablations_20260330_v2/reward_softened/checkpoint_best_val.pt",
+        "val_sharpe": -1.2549999999999952
+      }
+    }
+  ]
+}

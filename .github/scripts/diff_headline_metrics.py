@@ -1,63 +1,87 @@
-"""Diff rebuilt research artifacts against the committed snapshot.
+"""Diff rebuilt research artifacts against committed reference JSONs.
 
-Called from the `research-ci.yml` workflow. Exits 0 if every numeric leaf
-in both JSONs matches within tolerance, 1 if any drifts are found, or 0
-with a [skip] message when a pair cannot be compared (no committed
-snapshot yet, or the rebuild step produced nothing — both are expected
-on a fresh repo).
+Called from the `research-ci.yml` workflow after the rebuild step. Exits 0
+only if every pair exists and matches; 1 on any drift; 2 if a rebuilt or
+reference artifact is missing (a missing artifact is a failure, never a skip).
 
-Tolerance is `max(1e-6, 1e-3 * abs(old_value))` — small enough to catch
-a real regression, loose enough to absorb normal float-order-of-operations
-differences between NumPy/BLAS builds on CI vs local.
+Match rules: numbers within `max(1e-6, 1e-3 * abs(ref))` (absorbs BLAS /
+float-order differences between machines; NaN matches only NaN); strings,
+bools and nulls exactly; dict key sets and list lengths must be identical.
+
+References live in .github/ci-reference/; what each one covers (and does
+not) is documented on the `headline-metrics-diff` job in research-ci.yml.
 """
 
 from __future__ import annotations
 
 import json
-import os
+import math
 import sys
+from pathlib import Path
 from typing import Any, List, Tuple
 
-# (rebuilt_path, committed_snapshot_path)
-PAIRS: List[Tuple[str, str]] = [
+ROOT = Path(__file__).resolve().parents[2]
+REF_DIR = ROOT / ".github" / "ci-reference"
+
+# (rebuilt artifact, committed reference)
+PAIRS: List[Tuple[Path, Path]] = [
     (
-        "alphaforge-python/research/out/factor_study_results.json",
-        "/tmp/ci-diff/factor_study_results.json.committed",
+        ROOT / "alphaforge-python/research/out/factor_study_results.json",
+        REF_DIR / "factor_study_results.pinned_input.json",
     ),
     (
-        "alphaforge-marl/research/out/marl_rigor_metrics.json",
-        "/tmp/ci-diff/marl_rigor_metrics.json.committed",
+        ROOT / "alphaforge-marl/research/out/marl_rigor_metrics.json",
+        REF_DIR / "marl_rigor_metrics.json",
     ),
 ]
 
 
-def diff_tree(x: Any, y: Any, path: str = "", drifts: List[str] | None = None) -> List[str]:
-    if drifts is None:
+def _is_number(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _numbers_match(new: float, ref: float) -> bool:
+    if math.isnan(ref) or math.isnan(new):
+        return math.isnan(ref) and math.isnan(new)
+    return new == ref or abs(new - ref) <= max(1e-6, 1e-3 * abs(ref))
+
+
+def diff_tree(new: Any, ref: Any, path: str = "$") -> List[str]:
+    if _is_number(new) and _is_number(ref):
+        return [] if _numbers_match(new, ref) else [f"DRIFT {path}: {ref} -> {new}"]
+    if isinstance(ref, dict) and isinstance(new, dict):
         drifts = []
-    if isinstance(x, float) and isinstance(y, float):
-        if abs(x - y) > max(1e-6, 1e-3 * abs(y)):
-            drifts.append(f"DRIFT {path}: {y} -> {x}")
-    elif isinstance(x, dict) and isinstance(y, dict):
-        for k in set(x) & set(y):
-            diff_tree(x[k], y[k], f"{path}.{k}", drifts)
-    elif isinstance(x, list) and isinstance(y, list) and len(x) == len(y):
-        for i, (xi, yi) in enumerate(zip(x, y)):
-            diff_tree(xi, yi, f"{path}[{i}]", drifts)
-    return drifts
+        if set(ref) != set(new):
+            drifts.append(
+                f"KEYS {path}: missing={sorted(set(ref) - set(new))} "
+                f"extra={sorted(set(new) - set(ref))}"
+            )
+        for k in sorted(set(ref) & set(new)):
+            drifts += diff_tree(new[k], ref[k], f"{path}.{k}")
+        return drifts
+    if isinstance(ref, list) and isinstance(new, list):
+        if len(ref) != len(new):
+            return [f"LENGTH {path}: {len(ref)} -> {len(new)}"]
+        drifts = []
+        for i, (n, r) in enumerate(zip(new, ref)):
+            drifts += diff_tree(n, r, f"{path}[{i}]")
+        return drifts
+    return [] if new == ref else [f"DRIFT {path}: {ref!r} -> {new!r}"]
 
 
 def main() -> int:
+    missing = [str(p) for pair in PAIRS for p in pair if not p.exists()]
+    if missing:
+        for p in missing:
+            print(f"MISSING {p}")
+        return 2
     all_drifts: List[str] = []
-    for rebuilt, committed in PAIRS:
-        if not os.path.exists(rebuilt) or not os.path.exists(committed):
-            print(f"[skip] {rebuilt}: missing committed or rebuilt artifact")
-            continue
-        with open(rebuilt) as fr, open(committed) as fc:
-            a, b = json.load(fr), json.load(fc)
-        drifts = diff_tree(a, b)
+    for rebuilt, reference in PAIRS:
+        drifts = diff_tree(json.loads(rebuilt.read_text()), json.loads(reference.read_text()))
+        print(f"{'FAIL' if drifts else 'OK  '} {rebuilt.relative_to(ROOT)} vs {reference.relative_to(ROOT)}")
         for d in drifts:
-            print(d)
-        all_drifts.extend(drifts)
+            print(f"  {d}")
+        all_drifts += drifts
     return 1 if all_drifts else 0
 
 
