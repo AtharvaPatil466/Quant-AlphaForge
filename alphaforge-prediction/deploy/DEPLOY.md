@@ -13,19 +13,33 @@ daemon: `place` 3x/day, `reconcile` 1x/day, `digest` weekly. So there is no
 ## Critical pre-check: carry the journal across
 
 `alphaforge-prediction/.gitignore` ignores `data/` wholesale, so **a git clone
-brings none of the accumulated record.** `data/paper/journal.jsonl` (687 entries,
-123 settlements) *is* the substrate's evidence — it cannot be regenerated, because
-the free Kalshi host does not serve deep settled history (design §16 ADDENDUM).
+brings none of the accumulated record.** `data/paper/journal.jsonl` (**694
+entries** over 694 unique tickers, **123 settlements**) *is* the substrate's
+evidence — it cannot be regenerated, because the free Kalshi host does not serve
+deep settled history (design §16 ADDENDUM).
 
 Copy it explicitly, and verify the count on the far side before starting cron:
 
     rsync -a alphaforge-prediction/data/paper/ vps:~/alphaforge/alphaforge-prediction/data/paper/
 
-    # on the VPS — must print 694 entries / 123 settles before you install cron
+    # on the VPS — must print Counter({'entry': 694, 'settle': 123}) before you install cron
     python3 -c "import json,collections;print(collections.Counter(json.loads(l)['kind'] for l in open('data/paper/journal.jsonl')))"
 
 If that count is wrong, stop. Starting `place` against an empty journal begins a
 new accumulation from zero and silently abandons 61.5% of the target.
+
+**Why `paper_scorecard.md` says "Entries placed 687" (and 564 open):** the
+scorecard is a stale snapshot, not a second count. `reconcile` loads the journal
+once at start and builds the scorecard from that in-memory copy. On 2026-08-13
+the last reconcile ran from before 20:55:21Z to 20:57:31Z (its 57 settlements
+are stamped 20:55:30Z–20:57:31Z). A `place` run overlapped it and appended the
+last 7 entries at 20:55:21Z, after reconcile had loaded the journal. `place` and
+`reconcile` take separate locks, so nothing stopped the overlap. Nothing has
+rebuilt the scorecard since, so it still shows 687 = 694 − 7, and
+564 = 687 − 123. Check against the journal count above, never the scorecard.
+The first VPS reconcile (step 5) rewrites it to 694 placed / 571 open. The cron
+schedule below never overlaps the two jobs; a manual run during a scheduled one
+can.
 
 ## Steps
 
@@ -59,14 +73,33 @@ new accumulation from zero and silently abandons 61.5% of the target.
    count to ~130 and then flatlines. The remaining ~70 resolutions have to come
    from newly placed short-dated contracts.
 
-6. Install cron (edit `DEPLOY_DIR` in the file first):
+6. Configure the journal backup, prove it once by hand, then install cron (edit
+   `DEPLOY_DIR` in the file first). Root, because the jobs need docker and log
+   to `/var/log`; if the microstructure collector shares this host, read the
+   crontab header first — `crontab FILE` replaces the whole table:
 
-       crontab deploy/crontab
-       crontab -l          # verify
+       sudo apt install rclone && rclone config      # if BACKUP_DEST is a remote
+       cp deploy/ops.env.example deploy/ops.env      # set BACKUP_DEST
+       sudo deploy/backup_journal.sh                 # must end "ok ... lines=817"
+       sudo crontab deploy/crontab
+       sudo crontab -l     # verify
 
 7. Confirm the next scheduled `place` actually fired:
 
        tail -40 ~/alphaforge/alphaforge-prediction/data/paper/logs/place-$(date +%Y%m%d).log
+
+## Journal backup
+
+`deploy/backup_journal.sh`, nightly at 23:50 (after the 21:00 place and the
+23:30 reconcile):
+
+    50 23 * * *  $DEPLOY_DIR/backup_journal.sh >> /var/log/alphaforge-journal-backup.log 2>&1
+
+It snapshots complete lines only (safe mid-append), uploads
+`journal-YYYY-MM-DD.jsonl` (UTC date) to `BACKUP_DEST` with rclone, then reads
+it back and requires an identical sha256 and line count, else it exits 1. One
+dated copy per day, never pruned (~0.4 MB each). Restore = copy the newest
+dated file back to `data/paper/journal.jsonl` and re-run the count check above.
 
 ## Back out
 
