@@ -2,4 +2,7 @@ numpy>=1.26
 pandas>=2.1
 pyarrow>=15.0
 requests>=2.31
+scipy==1.18.1
+# pandas>=3 reads .xls (universe/pit.py: IndexInclExcl.xls) via calamine.
+python-calamine==0.10.0
 pytest>=8.0
