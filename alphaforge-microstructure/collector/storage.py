@@ -14,7 +14,7 @@ Layout under the root data directory:
         2026-05-17/
           14/part-<time_ns>.parquet ...
       _gaps.jsonl                # one line per resync / gap event, append-only
-      _trades_checkpoint.json    # trade-poller resume cursor (see below)
+      _trades_checkpoint.json    # trade-poller resume cursor (see TRADE CHECKPOINT)
 
 Path pattern: ``<root>/<table>/<YYYY-MM-DD>/<HH>/part-<19-digit time_ns>.parquet``
 where the hour bucket is the row's ``local_ts_ns`` hour (UTC). Part names sort
@@ -26,6 +26,16 @@ Each flush writes ``<HH>/.part-<time_ns>.parquet.tmp`` (fsync'd), then
 ``os.replace``s it to the final name and fsyncs the directory, so a finished
 part is complete or absent -- never truncated -- and a restart in the same hour
 adds parts instead of overwriting. Temp files never match ``*.parquet``.
+
+TRADE CHECKPOINT. ``_trades_checkpoint.json`` holds the last agg_trade_id that
+is durably on disk, so a restarted poller resumes at ``fromId = id + 1`` with no
+loss and no duplicate. It must never run ahead of the parquet data. Each trade
+flush, after the part's temp file is fsync'd and BEFORE it is renamed, records
+``{"committed_through": <previous id>, "pending_part": <part path relative to
+root>, "pending_through": <max id in the part>}`` (temp + fsync + os.replace).
+Recovery (``load_trade_checkpoint``) trusts ``pending_through`` only if the
+pending part exists, else ``committed_through``. A kill at any instant
+therefore resumes exactly after the last published part (exactly-once).
 
 Data written before 2026-12 uses the legacy ``<day>/<HH>.parquet`` layout (one
 long-lived ParquetWriter per hour). Readers MUST go through
@@ -45,7 +55,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, BinaryIO, Callable, Iterable, Optional
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -140,19 +150,68 @@ def _tmp_path(final: Path) -> Path:
     return final.with_name(f".{final.name}{TMP_SUFFIX}")
 
 
-def _write_durable_tmp(table: pa.Table, tmp: Path) -> None:
+def _durable_write(tmp: Path, write: Callable[[BinaryIO], object]) -> None:
     with tmp.open("wb") as f:
-        pq.write_table(table, f, compression="zstd")
+        write(f)
         f.flush()
         os.fsync(f.fileno())
 
 
-def _commit(tmp: Path, final: Path) -> None:
-    """Atomically publish ``tmp`` as ``final`` and make the rename durable
-    (including the hour/day directory entries, which may be new)."""
+def _replace_durably(tmp: Path, final: Path, dirs: Iterable[Path]) -> None:
+    """Atomically publish ``tmp`` as ``final``; fsync ``dirs`` so the rename
+    (and any freshly created directory entries) survive power loss."""
     os.replace(tmp, final)
-    for d in (final.parent, final.parent.parent, final.parent.parent.parent):
+    for d in dirs:
         _fsync_dir(d)
+
+
+# --- trade resume checkpoint -------------------------------------------------
+
+
+CHECKPOINT_NAME = "_trades_checkpoint.json"
+
+
+def load_trade_checkpoint(root: Path) -> Optional[int]:
+    """Last agg_trade_id durably on disk under ``root``, or None (cold start).
+    See TRADE CHECKPOINT in the module docstring for the protocol."""
+    path = Path(root) / CHECKPOINT_NAME
+    if not path.exists():
+        return None
+    try:
+        state = json.loads(path.read_text())
+    except ValueError as e:
+        # Written atomically, so this is not a torn write. Refuse to guess: a
+        # silent cold start would skip trades without recording a gap.
+        raise RuntimeError(f"corrupt trade checkpoint {path}: {e}") from e
+    pending = state.get("pending_part")
+    if pending and (Path(root) / pending).is_file():
+        return int(state["pending_through"])
+    committed = state.get("committed_through")
+    return None if committed is None else int(committed)
+
+
+class _TradeCheckpoint:
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.path = root / CHECKPOINT_NAME
+        self.committed: Optional[int] = load_trade_checkpoint(root)
+        self._staged: Optional[int] = None
+
+    def stage(self, rows: list[dict], part: Path) -> None:
+        """Record intent to publish ``part``; call after its temp file is durable."""
+        self._staged = max(int(r["agg_trade_id"]) for r in rows)
+        state = {
+            "committed_through": self.committed,
+            "pending_part": part.relative_to(self.root).as_posix(),
+            "pending_through": self._staged,
+        }
+        tmp = self.path.with_name(f".{self.path.name}{TMP_SUFFIX}")
+        _durable_write(tmp, lambda f: f.write(json.dumps(state).encode()))
+        _replace_durably(tmp, self.path, [self.root])
+
+    def commit(self) -> None:
+        """The staged part is published; advance the in-memory cursor."""
+        self.committed = self._staged
 
 
 # --- writer -----------------------------------------------------------------
@@ -162,6 +221,7 @@ def _commit(tmp: Path, final: Path) -> None:
 class _BucketWriter:
     hour_dir: Path
     schema: pa.Schema
+    checkpoint: Optional[_TradeCheckpoint] = None  # trades only
     rows: list[dict] = None
     last_flush_ns: int = 0
 
@@ -181,8 +241,13 @@ class _BucketWriter:
         table = pa.Table.from_pylist(self.rows, schema=self.schema)
         final = _new_part_path(self.hour_dir)
         tmp = _tmp_path(final)
-        _write_durable_tmp(table, tmp)
-        _commit(tmp, final)
+        _durable_write(tmp, lambda f: pq.write_table(table, f, compression="zstd"))
+        if self.checkpoint is not None:
+            self.checkpoint.stage(self.rows, final)
+        _replace_durably(tmp, final, [self.hour_dir, self.hour_dir.parent,
+                                      self.hour_dir.parent.parent])
+        if self.checkpoint is not None:
+            self.checkpoint.commit()
         self.rows = []
         self.last_flush_ns = time.time_ns()
         return final
@@ -204,8 +269,14 @@ class ParquetStore:
         self._current_book_hour: Optional[str] = None
         self._current_trade_hour: Optional[str] = None
         self._gaps_path = self.root / "_gaps.jsonl"
+        self._trade_checkpoint = _TradeCheckpoint(self.root)
 
     # -- public --------------------------------------------------------------
+
+    @property
+    def trade_checkpoint(self) -> Optional[int]:
+        """Last agg_trade_id durably on disk (resume the poller after it)."""
+        return self._trade_checkpoint.committed
 
     def write_book_snapshot(self, snap: BookSnapshot) -> None:
         bucket = self._hour_bucket(snap.local_ts_ns)
@@ -245,7 +316,8 @@ class ParquetStore:
             if self._trade_writer is not None:
                 self._trade_writer.close()
             hour_dir = self.root / "trades" / bucket[:10] / bucket[11:13]
-            self._trade_writer = _BucketWriter(hour_dir=hour_dir, schema=self._trade_schema)
+            self._trade_writer = _BucketWriter(hour_dir=hour_dir, schema=self._trade_schema,
+                                               checkpoint=self._trade_checkpoint)
             self._current_trade_hour = bucket
 
         self._trade_writer.append({

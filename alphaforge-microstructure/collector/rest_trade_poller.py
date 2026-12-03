@@ -62,6 +62,10 @@ DEFAULT_WEIGHT_SOFT_CAP = 1800
 THROTTLE_COOLDOWN_S = 10.0
 
 
+# Gap sink: receives one dict per hole in the agg_trade_id sequence (the
+# collector appends it to _gaps.jsonl, which health_check alarms on).
+GapSink = Callable[[dict], None]
+
 # Fetcher signature: (session, params) -> (records, used_weight_or_None).
 FetchFn = Callable[
     [Optional["aiohttp.ClientSession"], dict],
@@ -118,6 +122,12 @@ class RestTradePoller:
     `ingest`, `record_weight`, `should_throttle`, `next_sleep_s`) so its contract
     is testable without a live connection; `poll_once`/`run` are the thin async
     shell over them. A `fetcher` may be injected to bypass aiohttp in tests.
+
+    `start_after_id` resumes paging at `fromId = start_after_id + 1` (the
+    store's durable checkpoint); without it the first poll cold-starts on the
+    most recent `limit` trades. Every hole in the id sequence -- within a page,
+    between pages, or between `start_after_id` and the first id after a restart
+    -- is logged and passed to `on_gap`.
     """
 
     def __init__(
@@ -130,6 +140,8 @@ class RestTradePoller:
         base_url: str = FAPI_REST_AGGTRADES,
         fetcher: Optional[FetchFn] = None,
         clock: Callable[[], int] = _ns_now,
+        start_after_id: Optional[int] = None,
+        on_gap: Optional[GapSink] = None,
     ) -> None:
         self.symbol = symbol.upper()
         self.limit = limit
@@ -140,7 +152,9 @@ class RestTradePoller:
         self._clock = clock
         self._ssl = _ssl_context()
 
-        self._last_seen_id: Optional[int] = None
+        self._on_gap = on_gap
+
+        self._last_seen_id: Optional[int] = start_after_id
         self._used_weight: int = 0
 
     # -- state accessors -----------------------------------------------------
@@ -164,27 +178,41 @@ class RestTradePoller:
         return params
 
     def ingest(self, records: list[dict], local_ts_ns: int) -> list[TradeEvent]:
-        """Convert new records to TradeEvents, dedup'ing by agg_trade_id.
+        """Convert new records to TradeEvents in id order, dedup'ing by agg_trade_id.
 
         Records with an id at or below the id we have already emitted are
-        dropped (Binance pages can overlap at the boundary). `last_seen_id`
-        advances to the largest new id seen. Records are filtered against the
-        fixed start-of-call `last_seen_id`, so ordering of the page does not
-        matter for correctness.
+        dropped (Binance pages can overlap at the boundary), as are repeats
+        within the page. `last_seen_id` advances to the largest new id. A jump
+        past `last_seen_id + 1` is reported as a gap; the trades are still
+        emitted (a gap is never a reason to drop data).
         """
         last = self._last_seen_id
         out: list[TradeEvent] = []
-        max_id = last if last is not None else -1
-        for rec in records:
+        for rec in sorted(records, key=lambda r: int(r["a"])):
             agg_id = int(rec["a"])
             if last is not None and agg_id <= last:
                 continue
+            if last is not None and agg_id > last + 1:
+                self._report_gap(last + 1, agg_id - 1, local_ts_ns)
             out.append(_trade_from_rest_record(rec, local_ts_ns))
-            if agg_id > max_id:
-                max_id = agg_id
-        if out:
-            self._last_seen_id = max_id
+            last = agg_id
+        self._last_seen_id = last
         return out
+
+    def _report_gap(self, first_missing: int, last_missing: int, ts_ns: int) -> None:
+        gap = {
+            "reason": f"trade_id_gap:{first_missing}..{last_missing}",
+            "ts_ns": ts_ns,
+            "symbol": self.symbol,
+            "stream": "trades",
+            "first_missing_id": first_missing,
+            "last_missing_id": last_missing,
+            "missing": last_missing - first_missing + 1,
+        }
+        log.warning("aggTrades id gap: %d trade(s) missing (%d..%d)",
+                    gap["missing"], first_missing, last_missing)
+        if self._on_gap is not None:
+            self._on_gap(gap)
 
     # -- rate-limit budget ---------------------------------------------------
 

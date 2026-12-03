@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
+import pytest
 
 from collector.book import BookSnapshot
 from collector.binance_ws import TradeEvent
@@ -23,6 +24,7 @@ from collector.storage import (
     _trade_schema,
     day_parquet_files,
     hour_parquet_files,
+    load_trade_checkpoint,
 )
 
 
@@ -273,3 +275,58 @@ def test_reader_helpers_merge_legacy_and_part_layouts(tmp_path: Path):
     assert hour_parquet_files(day, "09")[0] == legacy
     assert _all_trade_ids(tmp_path) == [1, 2, 3]
     assert day_parquet_files(tmp_path / "trades" / "2026-05-19") == []  # absent day
+
+
+# --- trade resume checkpoint ------------------------------------------------
+#
+# The poller's cursor must survive a restart, but must never point past rows
+# that are durably on disk (a crash would then skip those trades forever).
+
+
+def test_trade_checkpoint_tracks_last_flushed_id_across_restarts(tmp_path: Path):
+    store = ParquetStore(tmp_path)
+    assert store.trade_checkpoint is None
+    store.write_trade(_make_trade(_hour_ns(9, 1), agg_id=7))
+    store.write_trade(_make_trade(_hour_ns(9, 2), agg_id=8))
+    assert store.trade_checkpoint is None  # buffered only: nothing durable yet
+    store.close()
+    assert store.trade_checkpoint == 8
+    assert ParquetStore(tmp_path).trade_checkpoint == 8
+    assert load_trade_checkpoint(tmp_path) == 8
+
+
+def test_checkpoint_not_advanced_when_crash_before_part_is_published(tmp_path, monkeypatch):
+    import collector.storage as storage
+
+    store = ParquetStore(tmp_path)
+    store.write_trade(_make_trade(_hour_ns(9, 1), agg_id=1))
+    store._trade_writer.flush()
+
+    real = storage._replace_durably
+
+    def crash_on_part(tmp, final, dirs):
+        if final.name.startswith(storage.PART_PREFIX):
+            raise OSError("simulated power loss before rename")
+        return real(tmp, final, dirs)
+
+    monkeypatch.setattr(storage, "_replace_durably", crash_on_part)
+    store.write_trade(_make_trade(_hour_ns(9, 2), agg_id=2))
+    with pytest.raises(OSError):
+        store._trade_writer.flush()
+
+    assert load_trade_checkpoint(tmp_path) == 1  # id 2 never reached disk
+    assert _all_trade_ids(tmp_path) == [1]
+
+
+def test_checkpoint_survives_moving_the_data_root(tmp_path: Path):
+    store = ParquetStore(tmp_path / "a")
+    store.write_trade(_make_trade(_hour_ns(9, 1), agg_id=5))
+    store.close()
+    (tmp_path / "a").rename(tmp_path / "b")
+    assert load_trade_checkpoint(tmp_path / "b") == 5
+
+
+def test_corrupt_checkpoint_fails_loudly(tmp_path: Path):
+    (tmp_path / "_trades_checkpoint.json").write_text("{not json")
+    with pytest.raises(RuntimeError, match="checkpoint"):
+        ParquetStore(tmp_path)

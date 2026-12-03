@@ -184,3 +184,63 @@ def test_run_emits_new_trades_then_stops():
 
     collected = asyncio.run(drive())
     assert collected == [1, 2, 3, 4, 5, 6]
+
+
+# --- resume + gap detection -------------------------------------------------
+#
+# The cursor is restored from the store's durable checkpoint, and any hole in
+# the agg_trade_id sequence (within a page, across pages, or across a restart)
+# is surfaced to the gap sink that health_check reads (_gaps.jsonl).
+
+
+def _gap_recorder():
+    gaps: list[dict] = []
+    return gaps, gaps.append
+
+
+def test_start_after_id_resumes_with_fromid():
+    p = RestTradePoller(start_after_id=41)
+    assert p.last_seen_id == 41
+    assert p.next_params()["fromId"] == 42
+
+
+def test_contiguous_ids_report_no_gap_and_emit_in_id_order():
+    gaps, sink = _gap_recorder()
+    p = RestTradePoller(on_gap=sink)
+    out = p.ingest([_rec(3), _rec(1), _rec(2)], local_ts_ns=1)
+    out += p.ingest([_rec(4), _rec(5)], local_ts_ns=2)
+    assert [t.agg_trade_id for t in out] == [1, 2, 3, 4, 5]
+    assert gaps == []
+
+
+def test_gap_between_pages_is_reported():
+    gaps, sink = _gap_recorder()
+    p = RestTradePoller(symbol="btcusdt", on_gap=sink)
+    p.ingest([_rec(1), _rec(2)], local_ts_ns=1)
+    out = p.ingest([_rec(5), _rec(6)], local_ts_ns=77)
+    assert [t.agg_trade_id for t in out] == [5, 6]  # a gap never drops data
+    assert len(gaps) == 1
+    g = gaps[0]
+    assert g["reason"].startswith("trade_id_gap")
+    assert (g["first_missing_id"], g["last_missing_id"], g["missing"]) == (3, 4, 2)
+    assert g["ts_ns"] == 77 and g["symbol"] == "BTCUSDT" and g["stream"] == "trades"
+
+
+def test_gap_within_a_page_is_reported():
+    gaps, sink = _gap_recorder()
+    p = RestTradePoller(on_gap=sink)
+    p.ingest([_rec(1), _rec(2), _rec(4)], local_ts_ns=1)
+    assert [(g["first_missing_id"], g["last_missing_id"]) for g in gaps] == [(3, 3)]
+
+
+def test_gap_across_restart_is_reported():
+    gaps, sink = _gap_recorder()
+    p = RestTradePoller(start_after_id=10, on_gap=sink)
+    p.ingest([_rec(13), _rec(14)], local_ts_ns=1)
+    assert [(g["first_missing_id"], g["missing"]) for g in gaps] == [(11, 2)]
+
+
+def test_cold_start_has_no_reference_so_no_gap():
+    gaps, sink = _gap_recorder()
+    RestTradePoller(on_gap=sink).ingest([_rec(500), _rec(501)], local_ts_ns=1)
+    assert gaps == []
