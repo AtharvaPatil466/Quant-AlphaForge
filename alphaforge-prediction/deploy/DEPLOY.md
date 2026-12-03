@@ -13,19 +13,33 @@ daemon: `place` 3x/day, `reconcile` 1x/day, `digest` weekly. So there is no
 ## Critical pre-check: carry the journal across
 
 `alphaforge-prediction/.gitignore` ignores `data/` wholesale, so **a git clone
-brings none of the accumulated record.** `data/paper/journal.jsonl` (687 entries,
-123 settlements) *is* the substrate's evidence — it cannot be regenerated, because
-the free Kalshi host does not serve deep settled history (design §16 ADDENDUM).
+brings none of the accumulated record.** `data/paper/journal.jsonl` (**694
+entries** over 694 unique tickers, **123 settlements**) *is* the substrate's
+evidence — it cannot be regenerated, because the free Kalshi host does not serve
+deep settled history (design §16 ADDENDUM).
 
 Copy it explicitly, and verify the count on the far side before starting cron:
 
     rsync -a alphaforge-prediction/data/paper/ vps:~/alphaforge/alphaforge-prediction/data/paper/
 
-    # on the VPS — must print 694 entries / 123 settles before you install cron
+    # on the VPS — must print Counter({'entry': 694, 'settle': 123}) before you install cron
     python3 -c "import json,collections;print(collections.Counter(json.loads(l)['kind'] for l in open('data/paper/journal.jsonl')))"
 
 If that count is wrong, stop. Starting `place` against an empty journal begins a
 new accumulation from zero and silently abandons 61.5% of the target.
+
+**Why `paper_scorecard.md` says "Entries placed 687" (and 564 open):** the
+scorecard is a stale snapshot, not a second count. `reconcile` loads the journal
+once at start and builds the scorecard from that in-memory copy. On 2026-08-13
+the last reconcile ran from before 20:55:21Z to 20:57:31Z (its 57 settlements
+are stamped 20:55:30Z–20:57:31Z). A `place` run overlapped it and appended the
+last 7 entries at 20:55:21Z, after reconcile had loaded the journal. `place` and
+`reconcile` take separate locks, so nothing stopped the overlap. Nothing has
+rebuilt the scorecard since, so it still shows 687 = 694 − 7, and
+564 = 687 − 123. Check against the journal count above, never the scorecard.
+The first VPS reconcile (step 5) rewrites it to 694 placed / 571 open. The cron
+schedule below never overlaps the two jobs; a manual run during a scheduled one
+can.
 
 ## Steps
 
@@ -59,14 +73,70 @@ new accumulation from zero and silently abandons 61.5% of the target.
    count to ~130 and then flatlines. The remaining ~70 resolutions have to come
    from newly placed short-dated contracts.
 
-6. Install cron (edit `DEPLOY_DIR` in the file first):
+6. Configure the journal backup, prove it once by hand, then install cron (edit
+   `DEPLOY_DIR` in the file first). Root, because the jobs need docker and log
+   to `/var/log`; if the microstructure collector shares this host, read the
+   crontab header first — `crontab FILE` replaces the whole table:
 
-       crontab deploy/crontab
-       crontab -l          # verify
+       sudo apt install rclone && rclone config      # if BACKUP_DEST is a remote
+       cp deploy/ops.env.example deploy/ops.env      # set BACKUP_DEST + alert channel
+       sudo deploy/backup_journal.sh                 # must end "ok ... lines=817"
+       python3 deploy/deadman.py --dry-run           # see Alerts
+       sudo crontab deploy/crontab
+       sudo crontab -l     # verify
 
 7. Confirm the next scheduled `place` actually fired:
 
        tail -40 ~/alphaforge/alphaforge-prediction/data/paper/logs/place-$(date +%Y%m%d).log
+
+## Journal backup
+
+`deploy/backup_journal.sh`, nightly at 23:50 (after the 21:00 place and the
+23:30 reconcile):
+
+    50 23 * * *  $DEPLOY_DIR/backup_journal.sh >> /var/log/alphaforge-journal-backup.log 2>&1
+
+It snapshots complete lines only (safe mid-append), uploads
+`journal-YYYY-MM-DD.jsonl` (UTC date) to `BACKUP_DEST` with rclone, then reads
+it back and requires an identical sha256 and line count, else it exits 1. One
+dated copy per day, never pruned (~0.4 MB each). Restore = copy the newest
+dated file back to `data/paper/journal.jsonl` and re-run the count check above.
+
+## Alerts
+
+`deploy/deadman.py` (stdlib only, host `python3`), every 30 min from
+`deploy/crontab`:
+
+    */30 * * * *  python3 $DEPLOY_DIR/deadman.py >> /var/log/alphaforge-papertrader-deadman.log 2>&1
+
+| Key | Fires when | Default |
+|---|---|---|
+| `place` | no `END place exit=0` line in `data/paper/logs/place-*.log` for `DEADMAN_PLACE_HOURS` | 25 h (12 h schedule gap + two failed runs) |
+| `reconcile` | same for `reconcile-*.log`, `DEADMAN_RECONCILE_HOURS` | 49 h |
+| `journal` | `journal.jsonl` unwritten for `DEADMAN_JOURNAL_HOURS` | 168 h |
+
+Why not journal writes alone: `place` appends only when a sweep finds a
+contract it hasn't traded, and `reconcile` only when one settles. From
+2026-06-17 to 2026-07-27 the laptop ran place 3x/day (38 days of logs) but the
+journal was written on 7 days, with a 14-day gap while every job was healthy. A
+journal-only check short enough to cover the 12 h between runs would page
+almost daily. The run logs show whether the jobs work. `journal` is a slower
+signal that accumulation has stalled.
+
+Configure in `deploy/ops.env` (copy `ops.env.example`): `ALERT_CHANNEL=telegram`
++ `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID`, or `ALERT_CHANNEL=smtp` +
+`SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_TO`. One
+message when the problem set changes, a reminder every `ALERT_REPEAT_HOURS`
+(24) while it persists, one RECOVERED when it clears (state in
+`deploy/.deadman_state.json`). A failed send exits 2 and is retried next run.
+
+    python3 deploy/deadman.py --dry-run     # print what would be sent; state untouched
+    python3 deploy/deadman.py --self-test   # asserts staleness + de-dup logic
+
+Right after cutover the carried-over laptop logs and journal are months old, so
+expect one ALERT. It clears once the step-5 reconcile and the first scheduled
+`place` succeed. An on-host script cannot report its own host's death: set
+`HEALTHCHECKS_URL` (pinged every run) for an external dead-man.
 
 ## Back out
 
