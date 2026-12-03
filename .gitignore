@@ -200,3 +200,10 @@ alphaforge-india/research/out/
 alphaforge-pead/research/out/
 alphaforge-microstructure/research/out/
 alphaforge-options/research/out/
+
+# ─────────────────────────────────────────────────────────────────────────
+# PIT Wikipedia revision snapshots (~195 MB, 1,118 files). Checksummed in
+# artifacts/snapshots.sha256; restore with
+#   python alphaforge-python/data/market/pit/fetch_snapshots.py
+# ─────────────────────────────────────────────────────────────────────────
+alphaforge-python/data/market/pit/artifacts/snapshots/
