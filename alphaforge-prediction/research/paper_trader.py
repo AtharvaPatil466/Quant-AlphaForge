@@ -1,4 +1,6 @@
-"""Phase 2 forward paper-trade harness for substrate #10 (Kalshi FLB).
+"""Historical Phase 2 v0 harness. The v0 CLI is retired as of 2026-12-03.
+
+For prospective collection use research.forward_v1. Historical protocol follows.
 
 Per `research/PREDICTION_MARKETS_DESIGN.md` §9 (Phase 2 forward paper-trade
 record). This is the substrate's PRIMARY path: free Kalshi history is thin and
@@ -53,7 +55,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from ingest import schema as S                       # noqa: E402
 from ingest.kalshi_client import (                   # noqa: E402
-    KalshiClient, KalshiClientConfig, KalshiAPIError, RateLimitedError,
+    KalshiClient, KalshiAPIError, RateLimitedError,
 )
 from signals.strategy import (                        # noqa: E402
     DEFAULT_RULE_SPEC, PaperOrder, RuleSpec, SIDE_YES, extract_open_market,
@@ -192,6 +194,9 @@ class Journal:
         idempotent and never double-counts a resolution).
     """
 
+    entry_type = JournalEntry
+    strict = False
+
     def __init__(self, path: Path):
         self.path = path
         self._entries: dict[str, JournalEntry] = {}
@@ -208,14 +213,22 @@ class Journal:
                 try:
                     obj = json.loads(line)
                 except json.JSONDecodeError:
+                    if self.strict:
+                        raise
                     log.warning("journal: skipping malformed line: %r", line[:80])
                     continue
                 kind = obj.get("kind")
                 if kind == "entry":
-                    self._entries[obj["ticker"]] = JournalEntry(**obj)
+                    if self.strict and self.has_entry(obj["ticker"]):
+                        raise ValueError("duplicate journal entry")
+                    self._entries[obj["ticker"]] = self.entry_type(**obj)
                 elif kind == "settle":
+                    if self.strict and (not self.has_entry(obj["ticker"]) or self.is_settled(obj["ticker"])):
+                        raise ValueError("orphan or duplicate settlement")
                     self._settlements[obj["ticker"]] = SettlementRecord(**obj)
                 else:
+                    if self.strict:
+                        raise ValueError(f"unknown journal record {kind!r}")
                     log.warning("journal: unknown record kind %r", kind)
 
     def _append(self, record: dict[str, Any]) -> None:
@@ -257,7 +270,7 @@ class Journal:
 # ---------------------------------------------------------------------------
 
 def settle_entry(entry: JournalEntry, result: str,
-                 settlement_value: float) -> SettlementRecord:
+                 settlement_value: float, *, entry_fees: tuple[float, float] | None = None) -> SettlementRecord:
     """Compute the net-of-fee settlement of a resolved entry (§6 fee).
 
     Economics, per contract, for the side we took:
@@ -280,8 +293,11 @@ def settle_entry(entry: JournalEntry, result: str,
     gross_per = gross_payout - entry.effective_entry_price
 
     c = entry.stake_contracts
-    fee = fee_dollars(entry.entry_price, c, sp_nasdaq=entry.sp_nasdaq)
-    fee_2x = fee_dollars(entry.entry_price, c, sp_nasdaq=entry.sp_nasdaq, multiplier=2.0)
+    if entry_fees is None:
+        fee = fee_dollars(entry.entry_price, c, sp_nasdaq=entry.sp_nasdaq)
+        fee_2x = fee_dollars(entry.entry_price, c, sp_nasdaq=entry.sp_nasdaq, multiplier=2.0)
+    else:
+        fee, fee_2x = entry_fees
     net = gross_per * c - fee
     net_2x = gross_per * c - fee_2x
 
@@ -587,11 +603,14 @@ class _EventCache:
 
 
 class PaperTrader:
+    journal_class = Journal
+    settle = staticmethod(settle_entry)
+
     def __init__(self, config: PaperTraderConfig,
                  client: KalshiClient | None = None):
         self.cfg = config
         self.client = client or KalshiClient()
-        self.journal = Journal(config.journal_path)
+        self.journal = self.journal_class(config.journal_path)
         self.events = _EventCache(self.client)
 
     # -- place --------------------------------------------------------------
@@ -709,7 +728,7 @@ class PaperTrader:
                 continue
             sv = S.to_float(market.get("settlement_value_dollars"),
                             default=(1.0 if result == "yes" else 0.0))
-            rec = settle_entry(entry, result, sv)
+            rec = self.settle(entry, result, sv)
             self.journal.add_settlement(rec)
             newly_settled += 1
 
@@ -772,31 +791,14 @@ def main(argv: Iterable[str] | None = None) -> int:
     logging.basicConfig(level=max(logging.WARNING - 10 * args.verbose, logging.DEBUG),
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
-    client = KalshiClient(KalshiClientConfig(rate_limit_seconds=args.rate_limit_seconds))
-    cfg = PaperTraderConfig(
-        output_root=args.output_root,
-        rule=_load_rule(args.rule_spec),
-        target_resolved=args.target_resolved,
-        max_pages=args.max_pages,
-        seed=args.seed,
-        source=args.source,
-    )
-    trader = PaperTrader(cfg, client=client)
-
-    if args.command == "place":
-        stats = trader.place(dry_run=getattr(args, "dry_run", False))
-    elif args.command == "reconcile":
-        stats = trader.reconcile()
-    elif args.command == "scorecard":
-        card = trader.write_scorecard()
-        stats = {"n_resolved": card["counts"]["n_resolved"],
-                 "phase2_success": card["success_check"]["PHASE2_SUCCESS"]}
-    else:  # pragma: no cover — argparse enforces required subcommand
-        p.error("unknown command")
-        return 2
-
-    print(json.dumps(stats, indent=2))
-    return 1 if stats.get("rate_limited") else 0
+    if args.command == "scorecard":
+        from research.audit_forward_v0 import audit
+        print(json.dumps(audit(), indent=2))
+        return 0
+    print("The historical v0 record is frozen. Use research.audit_forward_v0 for its "
+          "read-only report or research.forward_v1 to opt into the registered cohort.",
+          file=sys.stderr)
+    return 2
 
 
 if __name__ == "__main__":

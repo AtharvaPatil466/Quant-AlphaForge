@@ -1,19 +1,4 @@
-"""Weekly progress digest for the substrate #10 (Kalshi FLB) forward record.
-
-A LOCAL, hands-off summariser — run weekly by launchd on the user's machine
-(`scripts/com.alphaforge.prediction.papertrader.digest.plist`). It reads the
-scorecard that the daily `reconcile` job keeps fresh (`data/paper/
-paper_scorecard.json`), computes the week-over-week change in resolved count,
-writes a short digest, and fires a macOS notification — loud when the §9
-decision point is reached (PHASE2_SUCCESS true, or resolved ≥ target).
-
-NOT a cloud routine: the scorecard lives in the local gitignored data/paper/
-directory, so a cloud agent could never see it. NOT an LLM call: the scorecard
-already holds every number; this is a deterministic read + diff + notify.
-
-It does not run `reconcile` itself (that's the daily launchd job's slow pass over
-all open tickers); instead it flags if the scorecard is stale, so a stalled
-daily job is visible rather than silently producing a frozen digest.
+"""Read-only historical v0 weekly digest calculations. CLI retired 2026-12-03.
 """
 from __future__ import annotations
 
@@ -140,35 +125,7 @@ def notify(title: str, message: str, *, loud: bool) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    paper = Path("data") / "paper"
-    card = load_json(paper / "paper_scorecard.json")
-    if card is None:
-        print("No scorecard yet at data/paper/paper_scorecard.json — has the "
-              "forward run placed/reconciled? (see research/FORWARD_RUN.md)")
-        notify("Kalshi FLB - weekly digest", "No scorecard found yet.", loud=False)
-        return 1
-
-    now = _utcnow_iso()
-    prev = load_json(paper / ".digest_state.json")
-    text, state, decision = compute_digest(card, prev, now)
-
-    print(text)
-    (paper / "weekly_digest.md").write_text(text)
-    with (paper / "weekly_digest_history.jsonl").open("a") as fh:
-        fh.write(json.dumps({"at": now, **state, "decision_point": decision}) + "\n")
-    (paper / ".digest_state.json").write_text(json.dumps(state, indent=2))
-
-    n_res = card.get("counts", {}).get("n_resolved", 0)
-    target = card.get("target_resolved", 0)
-    wow = state["n_resolved"] - (prev or {}).get("n_resolved", 0)
-    if decision:
-        notify("Kalshi FLB - DECISION POINT",
-               f"Forward record hit a S9 decision point ({n_res}/{target} resolved). "
-               f"Read data/paper/weekly_digest.md.", loud=True)
-    else:
-        notify("Kalshi FLB - weekly digest",
-               f"Accumulating: {n_res}/{target} resolved ({wow:+d} this week).",
-               loud=False)
+    print("The v0 weekly digest is frozen. See research.audit_forward_v0 for its report.")
     return 0
 
 
