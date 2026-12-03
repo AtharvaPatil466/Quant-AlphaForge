@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -94,6 +95,14 @@ def _render_md(results: dict) -> str:
         m80 = f"{c['mde_power80']:.2f}" if c["mde_power80"] == c["mde_power80"] else ">3.5"
         L.append(f"| {c['label']} | {c['n_trials']} | {c['n_obs_per_window']}d "
                  f"| **{m50}** | **{m80}** |")
+    audit = Path(__file__).resolve().parents[1] / "reports/out/equity_calibration_2026-12-03.json"
+    equity = json.loads(audit.read_text())["mde"]
+    for key, label in (("canonical", "count-only DSR"), ("historical", "historical mixed-family DSR")):
+        L.append(f"| Equity ({label}) | {equity['n_trials']} | 501d / 502d | "
+                 f"**{equity[key]['mde50']:.2f}** | **{equity[key]['mde80']:.2f}** |")
+    L.append("")
+    L.append("Equity uses 600 simulated window pairs and 300 bootstrap replications. "
+             "See [December equity calibration](../../reports/EQUITY_CALIBRATION_2026-12-03.md).")
     L += ["", "## Power curves (overall detection rate)", ""]
     for c in results["configs"]:
         L.append(f"### {c['label']}")
@@ -119,15 +128,9 @@ def _render_md(results: dict) -> str:
         "- The **DSR gate is the binding constraint** — overall power tracks the",
         "  DSR column almost exactly; sign agreement and the bootstrap CI clear",
         "  far earlier.",
-        "- Compare each config's MDE@80% to the observed-Sharpe table. If the MDE",
-        "  sits far above what the substrates produced, the eight nulls are a",
-        "  **real** result, not a blunt instrument — the alpha that exists at",
-        "  retail grade is below the detection floor.",
-        "- If the MDE looks *implausibly* high (a real fund would trade a true",
-        "  Sharpe well below it with leverage + risk management), that is evidence",
-        "  the DSR>0.95-deflated-against-N hurdle is **stricter than economically",
-        "  necessary** — some closed substrates may have been correct-but-tradeable",
-        "  rejections. Either way the number, not intuition, now settles it.",
+        "- Power describes repeated detection at an assumed true effect. An observed",
+        "  estimate below the detection floor is compatible with a real effect.",
+        "  The VIX-like result leaves economically smaller premia unresolved.",
     ]
     return "\n".join(L) + "\n"
 

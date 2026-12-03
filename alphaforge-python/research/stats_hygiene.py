@@ -209,7 +209,7 @@ def cross_sectional_ic_cv(
     fwd_ret_panel: pd.DataFrame,
     cv: PurgedEmbargoedKFold,
 ) -> dict:
-    """Per-fold mean Spearman IC using purged+embargoed CV.
+    """Descriptive fixed-factor Spearman IC across contiguous date blocks.
 
     Both panels are aligned DataFrames (T rows × N tickers). Returns
     per-fold and aggregate IC stats.
@@ -222,7 +222,7 @@ def cross_sectional_ic_cv(
     n = len(common_idx)
     fold_ics: List[float] = []
     fold_sizes: List[int] = []
-    for train_idx, test_idx in cv.split(n):
+    for _, test_idx in cv.split(n):
         ics = []
         for i in test_idx:
             fv = f.iloc[i].to_numpy()

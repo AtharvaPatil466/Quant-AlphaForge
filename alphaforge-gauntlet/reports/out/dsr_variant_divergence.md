@@ -15,6 +15,9 @@ measured across sr∈{0..3} × N∈{10,28,56} × n_obs∈{252..2520}.
 A flip = one variant clears 0.95 while another does not, at the same
 (sr, N, n_obs). Zero flips means the estimator choice never changed a
 pass/fail decision on this grid.
+The [December equity audit](../EQUITY_CALIBRATION_2026-12-03.md) extends
+the same grid to the historical mixed trial family. Thirteen of 96 DSR
+decisions differ from the count-only result with that dispersion.
 
 ## Illustrative slice (N=28, n_obs=1260)
 

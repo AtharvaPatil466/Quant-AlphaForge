@@ -306,7 +306,7 @@ The kill switch evaluates independently of circuit breakers. A slippage drift tr
 | **Deflated Sharpe Ratio** | `factor_study.py` | Accounts for trial count — DSR > 0.95 required |
 | **Hansen SPA** | `stats_hygiene.py` | Data-snooping adjustment with non-positive-candidate recentering |
 | **White's Reality Check** | `stats_hygiene.py` | More conservative than SPA (naive recentering) — reported alongside |
-| **Purged + embargoed CV** | `stats_hygiene.py` | Prevents label leakage across folds when forward returns overlap |
+| **IC by time block** | `stats_hygiene.py` | Descriptive stability of fixed scores in contiguous date blocks |
 | **Square-root impact** | `cost_model.py` | k·√(participation) — the capacity-grade cost model |
 | **Corwin-Schultz spread** | `cost_model.py` | High/Low based half-spread estimator |
 
@@ -324,7 +324,7 @@ The 48KB `factor_study.py` runs the full pipeline:
 8. Equal-weight + 100-seed random long-short baselines
 9. Sector-neutral variant (within-sector cross-sectional demean)
 10. Train/test split at `OOS_START=2024-01-02` with 21-day embargo
-11. Purged + embargoed CV IC at the 21-day horizon
+11. Descriptive IC by time block at the 21-day horizon
 
 ---
 

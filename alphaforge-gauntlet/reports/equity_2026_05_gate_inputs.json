@@ -1,0 +1,231 @@
+{
+  "source_sha256": {
+    "phase4_gate_result.json": "56c1e8e487928172b9e6c885a57a96e4c3bbfc469fccfcce7196081cbbf6aff6",
+    "phase5_gate_result.json": "bc685142131d095f1f8c600705772006ae51e6325a102fc1bf841988f9bee3b8",
+    "tsmom_results.json": "8b21180bbac71f431976e2f0c471e3fc2228715ff7585104c89fa10547ae3a79",
+    "pairs_results.json": "077956b5c2215e5b875d30e6969891f2a1235e74fa0c5c14822b0f7d5e81c991",
+    "phase5_combination_results.json": "b75e8829d6551033bcfe5a876f0b4d8ca156517d463d683775f14b28968663e5"
+  },
+  "panel_residual_sharpes": [
+    -0.8280673918348633,
+    -0.49392959805233905,
+    -1.617915613135383,
+    -0.8706229110154633,
+    -0.7794238922431638,
+    -0.2108456862939753,
+    -0.29585145304940724,
+    -0.5842463119749123,
+    -0.4036167559533133,
+    -1.2156875300040275,
+    -0.6120758310632799,
+    -1.7776660606922274,
+    -1.0094426185103595,
+    -0.9560124709284902,
+    -0.4095095290312396,
+    -0.35036700201146764,
+    -0.8378557717195677,
+    -0.4618101574268507
+  ],
+  "portfolio_grid_maxima": {
+    "TSMOM": 0.5668299516586637,
+    "Pairs": -3.486205629438221
+  },
+  "portfolio_grid_sizes": [
+    15,
+    3
+  ],
+  "combination_full_period_sharpes": {
+    "EWE": -0.6706340231181376,
+    "ICW": -0.48597986245121055,
+    "MV": 2.7810480133888276,
+    "ICW-flip": -0.48597986245121055
+  },
+  "oos": {
+    "phase4": {
+      "Momentum (12-1)": {
+        "OOS-A": {
+          "sharpe": -1.4765420386751589,
+          "dsr": 1.1769223632707605e-05,
+          "n_days": 501,
+          "ci_excludes_zero": true
+        },
+        "OOS-B": {
+          "sharpe": -0.9357972845787937,
+          "dsr": 0.0002542117806859236,
+          "n_days": 502,
+          "ci_excludes_zero": false
+        }
+      },
+      "Mean Reversion (5d)": {
+        "OOS-A": {
+          "sharpe": -0.4493998706180415,
+          "dsr": 0.002634346466595204,
+          "n_days": 501,
+          "ci_excludes_zero": false
+        },
+        "OOS-B": {
+          "sharpe": 0.3471918220912123,
+          "dsr": 0.04745124181399026,
+          "n_days": 502,
+          "ci_excludes_zero": false
+        }
+      },
+      "Volume Surge": {
+        "OOS-A": {
+          "sharpe": -1.55381625679539,
+          "dsr": 7.255410718633747e-06,
+          "n_days": 501,
+          "ci_excludes_zero": true
+        },
+        "OOS-B": {
+          "sharpe": -1.2830986196899785,
+          "dsr": 3.708059154288827e-05,
+          "n_days": 502,
+          "ci_excludes_zero": true
+        }
+      },
+      "RSI Divergence": {
+        "OOS-A": {
+          "sharpe": -1.7793274556883432,
+          "dsr": 1.664256046848475e-06,
+          "n_days": 501,
+          "ci_excludes_zero": true
+        },
+        "OOS-B": {
+          "sharpe": -1.1462927328014596,
+          "dsr": 8.123774101526904e-05,
+          "n_days": 502,
+          "ci_excludes_zero": true
+        }
+      },
+      "Earnings Drift": {
+        "OOS-A": {
+          "sharpe": -1.323422624888603,
+          "dsr": 2.974069654961916e-05,
+          "n_days": 501,
+          "ci_excludes_zero": true
+        },
+        "OOS-B": {
+          "sharpe": -1.2417819799840575,
+          "dsr": 4.715819942899237e-05,
+          "n_days": 502,
+          "ci_excludes_zero": true
+        }
+      },
+      "Amihud Illiquidity": {
+        "OOS-A": {
+          "sharpe": 0.18734140634224722,
+          "dsr": 0.029131419616913252,
+          "n_days": 501,
+          "ci_excludes_zero": false
+        },
+        "OOS-B": {
+          "sharpe": -0.5332591546097347,
+          "dsr": 0.0018019562403042563,
+          "n_days": 502,
+          "ci_excludes_zero": false
+        }
+      },
+      "Idiosyncratic Volatility": {
+        "OOS-A": {
+          "sharpe": -0.4521155880784921,
+          "dsr": 0.002603446618211889,
+          "n_days": 501,
+          "ci_excludes_zero": false
+        },
+        "OOS-B": {
+          "sharpe": -0.17275687765096673,
+          "dsr": 0.008123022656192073,
+          "n_days": 502,
+          "ci_excludes_zero": false
+        }
+      },
+      "Residual Reversal (5d)": {
+        "OOS-A": {
+          "sharpe": -1.826066515651067,
+          "dsr": 1.2128420581434554e-06,
+          "n_days": 501,
+          "ci_excludes_zero": true
+        },
+        "OOS-B": {
+          "sharpe": -1.6280366789139218,
+          "dsr": 4.421559097369347e-06,
+          "n_days": 502,
+          "ci_excludes_zero": true
+        }
+      },
+      "Low Volatility": {
+        "OOS-A": {
+          "sharpe": -0.9130931882589471,
+          "dsr": 0.00028978673693946376,
+          "n_days": 501,
+          "ci_excludes_zero": false
+        },
+        "OOS-B": {
+          "sharpe": -0.4398650214300711,
+          "dsr": 0.002722129431834098,
+          "n_days": 502,
+          "ci_excludes_zero": false
+        }
+      }
+    },
+    "phase5": {
+      "EWE": {
+        "OOS-A": {
+          "sharpe": -1.7149261513992706,
+          "dsr": 5.86999914124743e-08,
+          "n_days": 501,
+          "ci_excludes_zero": true
+        },
+        "OOS-B": {
+          "sharpe": -0.9367050395783475,
+          "dsr": 1.2363208406243831e-05,
+          "n_days": 502,
+          "ci_excludes_zero": false
+        }
+      },
+      "ICW": {
+        "OOS-A": {
+          "sharpe": -0.5962542214240069,
+          "dsr": 9.353587241303823e-05,
+          "n_days": 501,
+          "ci_excludes_zero": false
+        },
+        "OOS-B": {
+          "sharpe": -1.002391383610458,
+          "dsr": 8.189491598600929e-06,
+          "n_days": 502,
+          "ci_excludes_zero": false
+        }
+      },
+      "MV": {
+        "OOS-A": {
+          "sharpe": 3.0615767709172723,
+          "dsr": 0.9195760050004178,
+          "n_days": 501,
+          "ci_excludes_zero": true
+        },
+        "OOS-B": {
+          "sharpe": 2.4327855829921754,
+          "dsr": 0.7008821631215136,
+          "n_days": 502,
+          "ci_excludes_zero": true
+        }
+      },
+      "ICW-flip": {
+        "OOS-A": {
+          "sharpe": -0.5962542214240069,
+          "dsr": 9.353587241303823e-05,
+          "n_days": 501,
+          "ci_excludes_zero": false
+        },
+        "OOS-B": {
+          "sharpe": -1.002391383610458,
+          "dsr": 8.189491598600929e-06,
+          "n_days": 502,
+          "ci_excludes_zero": false
+        }
+      }
+    }
+  }
+}

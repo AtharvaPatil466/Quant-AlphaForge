@@ -678,7 +678,7 @@ def main():
     wrc_neut["best_factor"] = neut_cols[wrc_neut["argmax"]] if wrc_neut["argmax"] >= 0 else None
 
     # --- Purged + embargoed CV IC per factor (C5) ---
-    print(f"[{time.time()-t0:5.1f}s] Purged+embargoed CV IC (h=21)...")
+    print(f"[{time.time()-t0:5.1f}s] Descriptive time-block IC (h=21)...")
     cv = PurgedEmbargoedKFold(n_splits=CV_SPLITS, label_horizon=21, embargo_pct=CV_EMBARGO_PCT)
     cv_ic_raw, cv_ic_neut = {}, {}
     for name, panel in raw_factors.items():
@@ -1006,15 +1006,13 @@ def write_report(s: dict):
 
     # ── Purged + embargoed CV IC (C5) ───────────────────────────────────
     if "cv_ic_raw" in s:
-        A("## Purged + Embargoed Cross-Validation IC (C5)")
+        A("## IC by contiguous time block (descriptive)")
         A("")
-        A(f"López de Prado (2018): {c.get('cv_splits', 5)}-fold CV with a "
-          f"21-day purge (label horizon) and {c.get('cv_embargo_pct', 0.01) * 100:.0f}% "
-          "sample embargo after each test fold. Mean IC across folds should "
-          "be close to the naive IC if the signal is genuine; a large drop "
-          "indicates label leakage in the naive computation.")
+        A(f"Daily cross-sectional IC is summarized over {c.get('cv_splits', 5)} "
+          "contiguous date blocks. Factors are fixed. This diagnostic fits no model "
+          "and contributes no condition to the equity gate.")
         A("")
-        A("| Factor | Raw-CV Mean IC | Raw-CV t | Neutral-CV Mean IC | Neutral-CV t |")
+        A("| Factor | Raw mean IC | Raw block t | Neutral mean IC | Neutral block t |")
         A("|---|---:|---:|---:|---:|")
         for name in s["factors_raw"]:
             r = s["cv_ic_raw"].get(name, {})

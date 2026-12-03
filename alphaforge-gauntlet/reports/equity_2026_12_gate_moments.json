@@ -1,0 +1,81 @@
+{
+  "source_sha256": {
+    "phase5_oos_alpha.csv": "fda5756dc9b1ec802cf518ae98cc7a8909c1716273f3380f1574785c99a5bde7",
+    "phase5_gate_result.json": "ba9bc4f433becba930ced081cda40988f08e3395c4d55ba6285ebe9774bee517"
+  },
+  "n_trials": 24,
+  "windows": [
+    {
+      "strategy": "EWE",
+      "window": "OOS-A",
+      "n": 501,
+      "sharpe": -1.6402167093020699,
+      "skew": -0.290800236989504,
+      "excess_kurtosis": 0.5565319159639377,
+      "historical_estimator": 8.890344907081272e-08
+    },
+    {
+      "strategy": "EWE",
+      "window": "OOS-B",
+      "n": 502,
+      "sharpe": -0.8253848332367437,
+      "skew": -0.38799925272191843,
+      "excess_kurtosis": 1.4267297549189975,
+      "historical_estimator": 2.180173924476464e-05
+    },
+    {
+      "strategy": "ICW",
+      "window": "OOS-A",
+      "n": 501,
+      "sharpe": -0.7585169357687299,
+      "skew": -0.03961464798518169,
+      "excess_kurtosis": 2.0627511016462323,
+      "historical_estimator": 3.30886535311069e-05
+    },
+    {
+      "strategy": "ICW",
+      "window": "OOS-B",
+      "n": 502,
+      "sharpe": -1.1217913672291837,
+      "skew": -0.9185974080152898,
+      "excess_kurtosis": 5.503821887976008,
+      "historical_estimator": 3.3501435977131573e-06
+    },
+    {
+      "strategy": "MV",
+      "window": "OOS-A",
+      "n": 501,
+      "sharpe": 0.2840299978603682,
+      "skew": -0.20120924880171506,
+      "excess_kurtosis": 0.7105172629873886,
+      "historical_estimator": 0.005839191340663761
+    },
+    {
+      "strategy": "MV",
+      "window": "OOS-B",
+      "n": 502,
+      "sharpe": -0.11505206795929714,
+      "skew": -0.23942459950479436,
+      "excess_kurtosis": 1.348827493282795,
+      "historical_estimator": 0.0010086761328058813
+    },
+    {
+      "strategy": "ICW-flip",
+      "window": "OOS-A",
+      "n": 501,
+      "sharpe": -0.7585169357687299,
+      "skew": -0.03961464798518169,
+      "excess_kurtosis": 2.0627511016462323,
+      "historical_estimator": 3.30886535311069e-05
+    },
+    {
+      "strategy": "ICW-flip",
+      "window": "OOS-B",
+      "n": 502,
+      "sharpe": -1.1217913672291837,
+      "skew": -0.9185974080152898,
+      "excess_kurtosis": 5.503821887976008,
+      "historical_estimator": 3.3501435977131573e-06
+    }
+  ]
+}

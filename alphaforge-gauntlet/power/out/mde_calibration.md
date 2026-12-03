@@ -15,6 +15,10 @@ sign agreement, in BOTH OOS windows) and records the detection rate.
 | VIX-like (N=28, 5y windows) | 28 | 1260d | **1.91** | **2.40** |
 | VIX-long (N=28, 10y windows) | 28 | 2520d | **1.36** | **1.66** |
 | PEAD-like (N=10, ~1.2y OOS) | 10 | 300d | **>3.5** | **>3.5** |
+| Equity (count-only DSR) | 24 | 501d / 502d | **3.04** | **4.04** |
+| Equity (historical mixed-family DSR) | 24 | 501d / 502d | **3.56** | **4.63** |
+
+Equity uses 600 simulated window pairs and 300 bootstrap replications. See [December equity calibration](../../reports/EQUITY_CALIBRATION_2026-12-03.md).
 
 ## Power curves (overall detection rate)
 
@@ -96,12 +100,6 @@ sign agreement, in BOTH OOS windows) and records the detection rate.
 - The **DSR gate is the binding constraint** — overall power tracks the
   DSR column almost exactly; sign agreement and the bootstrap CI clear
   far earlier.
-- Compare each config's MDE@80% to the observed-Sharpe table. If the MDE
-  sits far above what the substrates produced, the eight nulls are a
-  **real** result, not a blunt instrument — the alpha that exists at
-  retail grade is below the detection floor.
-- If the MDE looks *implausibly* high (a real fund would trade a true
-  Sharpe well below it with leverage + risk management), that is evidence
-  the DSR>0.95-deflated-against-N hurdle is **stricter than economically
-  necessary** — some closed substrates may have been correct-but-tradeable
-  rejections. Either way the number, not intuition, now settles it.
+- Power describes repeated detection at an assumed true effect. An observed
+  estimate below the detection floor is compatible with a real effect.
+  The VIX-like result leaves economically smaller premia unresolved.
