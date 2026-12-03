@@ -31,6 +31,8 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 
+from collector.storage import day_parquet_files
+
 
 PHASE0_MIN_DAYS = 30
 PHASE0_GOAL_DAYS = 90
@@ -38,9 +40,9 @@ PHASE0_MAX_GAP_FRACTION = 0.001
 
 
 def _is_readable_parquet(p: Path) -> bool:
-    """True if `p` has a valid parquet footer. The live collector's current
-    hourly file has no footer until it rolls, so it must be skipped rather than
-    crash the readiness scan."""
+    """True if `p` has a valid parquet footer. A legacy-layout hourly file
+    still being written (or left by a hard kill) has no footer, so it must be
+    skipped rather than crash the readiness scan."""
     try:
         pq.read_metadata(p)
         return True
@@ -49,8 +51,9 @@ def _is_readable_parquet(p: Path) -> bool:
 
 
 def _scan_table_dir(root: Path) -> dict:
-    """Walk a YYYY-MM-DD/*.parquet tree, return per-table stats. Files that are
-    not yet valid parquet (e.g. the live in-progress hourly file) are skipped
+    """Walk a YYYY-MM-DD/ tree (legacy HH.parquet + HH/part-*.parquet), return
+    per-table stats. Files that are not valid parquet (e.g. a legacy
+    in-progress hourly file) are skipped
     and counted in ``skipped`` so the omission is visible, never silent."""
     if not root.exists():
         return {"days": [], "files": 0, "rows": 0, "skipped": 0}
@@ -61,7 +64,7 @@ def _scan_table_dir(root: Path) -> dict:
     for day_dir in sorted(root.iterdir()):
         if not day_dir.is_dir():
             continue
-        parquets = sorted(day_dir.glob("*.parquet"))
+        parquets = day_parquet_files(day_dir)
         if not parquets:
             continue
         day_rows = 0
@@ -91,9 +94,9 @@ def _gap_fraction(book_root: Path) -> dict:
     for day_dir in sorted(book_root.iterdir()):
         if not day_dir.is_dir():
             continue
-        for p in sorted(day_dir.glob("*.parquet")):
+        for p in day_parquet_files(day_dir):
             if not _is_readable_parquet(p):
-                continue  # live in-progress file — no footer yet
+                continue  # legacy in-progress file — no footer yet
             t = pq.read_table(p, columns=["local_ts_ns"])
             ts_chunks.append(t.column("local_ts_ns").to_numpy())
 

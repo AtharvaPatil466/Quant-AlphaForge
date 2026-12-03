@@ -12,11 +12,20 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pyarrow as pa
 import pyarrow.parquet as pq
+import pytest
 
 from collector.book import BookSnapshot
 from collector.binance_ws import TradeEvent
-from collector.storage import ParquetStore, _book_schema, _trade_schema
+from collector.storage import (
+    ParquetStore,
+    _book_schema,
+    _trade_schema,
+    day_parquet_files,
+    hour_parquet_files,
+    load_trade_checkpoint,
+)
 
 
 # --- schema-level invariants ----------------------------------------------
@@ -79,9 +88,10 @@ def test_book_round_trip_preserves_top_levels(tmp_path: Path):
     store.write_book_snapshot(snap)
     store.close()
 
-    files = list((tmp_path / "book_snapshots" / "2026-05-18").glob("*.parquet"))
+    files = day_parquet_files(tmp_path / "book_snapshots" / "2026-05-18")
     assert len(files) == 1
-    assert files[0].name == "14.parquet"
+    assert files[0].parent.name == "14"
+    assert files[0].name.startswith("part-")
 
     table = pq.read_table(files[0])
     df = table.to_pandas()
@@ -108,9 +118,9 @@ def test_trade_round_trip(tmp_path: Path):
     store.write_trade(t)
     store.close()
 
-    f = tmp_path / "trades" / "2026-05-18" / "09.parquet"
-    assert f.exists()
-    table = pq.read_table(f)
+    files = hour_parquet_files(tmp_path / "trades" / "2026-05-18", "09")
+    assert len(files) == 1
+    table = pq.read_table(files[0])
     df = table.to_pandas()
     assert len(df) == 1
     row = df.iloc[0]
@@ -132,8 +142,8 @@ def test_hourly_roll_creates_separate_files(tmp_path: Path):
     store.write_book_snapshot(_make_snapshot(ts_after))
     store.close()
 
-    files = sorted((tmp_path / "book_snapshots" / "2026-05-18").glob("*.parquet"))
-    assert [f.name for f in files] == ["14.parquet", "15.parquet"]
+    files = day_parquet_files(tmp_path / "book_snapshots" / "2026-05-18")
+    assert [f.parent.name for f in files] == ["14", "15"]
 
 
 def test_day_roll_creates_separate_directories(tmp_path: Path):
@@ -175,8 +185,148 @@ def test_many_writes_then_close_flushes_all(tmp_path: Path):
         store.write_book_snapshot(_make_snapshot(base_ts + i * 100_000_000, last_update_id=i))
     store.close()
 
-    table = pq.read_table(tmp_path / "book_snapshots" / "2026-05-18" / "10.parquet")
+    files = hour_parquet_files(tmp_path / "book_snapshots" / "2026-05-18", "10")
+    table = pa.concat_tables([pq.read_table(f) for f in files])
     assert table.num_rows == N
     # Ordering preserved
     ids = table.column("last_update_id").to_pylist()
     assert ids == list(range(N))
+
+
+# --- crash-safe layout: one immutable part per flush -----------------------
+#
+# The pre-2026-12 writer held one ParquetWriter open per hour file: a same-hour
+# restart truncated that hour, and a hard kill (no close()) left a file with no
+# footer. Each flush is now its own atomically-renamed part file.
+
+
+def _hour_ns(hour: int, minute: int = 0) -> int:
+    return int(datetime(2026, 5, 18, hour, minute, tzinfo=timezone.utc).timestamp() * 1e9)
+
+
+def _all_trade_ids(root: Path, day: str = "2026-05-18") -> list[int]:
+    files = day_parquet_files(root / "trades" / day)
+    return sorted(i for f in files for i in pq.read_table(f).column("agg_trade_id").to_pylist())
+
+
+def test_each_flush_writes_a_new_immutable_part(tmp_path: Path):
+    store = ParquetStore(tmp_path)
+    store.write_trade(_make_trade(_hour_ns(9, 1), agg_id=1))
+    store._trade_writer.flush()
+    first = hour_parquet_files(tmp_path / "trades" / "2026-05-18", "09")
+    first_bytes = first[0].read_bytes()
+
+    store.write_trade(_make_trade(_hour_ns(9, 2), agg_id=2))
+    store.close()
+
+    files = hour_parquet_files(tmp_path / "trades" / "2026-05-18", "09")
+    assert len(files) == 2
+    assert files[0] == first[0] and files[0].read_bytes() == first_bytes  # untouched
+    assert _all_trade_ids(tmp_path) == [1, 2]
+
+
+def test_same_hour_restart_does_not_overwrite_earlier_data(tmp_path: Path):
+    s1 = ParquetStore(tmp_path)
+    s1.write_trade(_make_trade(_hour_ns(9, 1), agg_id=1))
+    s1.close()
+    s2 = ParquetStore(tmp_path)  # restart inside the same hour
+    s2.write_trade(_make_trade(_hour_ns(9, 30), agg_id=2))
+    s2.close()
+    assert _all_trade_ids(tmp_path) == [1, 2]
+
+
+def test_unclosed_store_leaves_only_readable_parts(tmp_path: Path):
+    """Simulated hard kill: flushed data is complete parquet without close()."""
+    store = ParquetStore(tmp_path)
+    store.write_trade(_make_trade(_hour_ns(9, 1), agg_id=1))
+    store._trade_writer.flush()
+    store.write_trade(_make_trade(_hour_ns(9, 2), agg_id=2))  # buffered, never flushed
+    del store
+
+    for f in (tmp_path / "trades").rglob("*.parquet"):
+        pq.read_metadata(f)  # raises on a footer-less file
+    assert _all_trade_ids(tmp_path) == [1]
+    assert not list(tmp_path.rglob("*.tmp"))
+
+
+def test_readers_ignore_temp_files(tmp_path: Path):
+    hour_dir = tmp_path / "trades" / "2026-05-18" / "09"
+    hour_dir.mkdir(parents=True)
+    (hour_dir / ".part-0000000000000000001.parquet.tmp").write_bytes(b"half-written")
+    assert hour_parquet_files(tmp_path / "trades" / "2026-05-18", "09") == []
+    assert day_parquet_files(tmp_path / "trades" / "2026-05-18") == []
+
+
+def test_reader_helpers_merge_legacy_and_part_layouts(tmp_path: Path):
+    day = tmp_path / "trades" / "2026-05-18"
+    day.mkdir(parents=True)
+    legacy = day / "09.parquet"
+    pq.write_table(pa.Table.from_pylist(
+        [{"exchange_ts_ns": 1, "local_ts_ns": 1, "agg_trade_id": 1, "price": 1.0,
+          "size": 1.0, "is_buyer_maker": False}], schema=_trade_schema()), legacy)
+    store = ParquetStore(tmp_path)  # new collector resumes mid-hour 09, rolls to 10
+    store.write_trade(_make_trade(_hour_ns(9, 40), agg_id=2))
+    store.write_trade(_make_trade(_hour_ns(10, 5), agg_id=3))
+    store.close()
+
+    files = day_parquet_files(day)
+    assert files[0] == legacy  # legacy hour file sorts before that hour's parts
+    assert [f.parent.name if f != legacy else "09" for f in files] == ["09", "09", "10"]
+    assert hour_parquet_files(day, "09")[0] == legacy
+    assert _all_trade_ids(tmp_path) == [1, 2, 3]
+    assert day_parquet_files(tmp_path / "trades" / "2026-05-19") == []  # absent day
+
+
+# --- trade resume checkpoint ------------------------------------------------
+#
+# The poller's cursor must survive a restart, but must never point past rows
+# that are durably on disk (a crash would then skip those trades forever).
+
+
+def test_trade_checkpoint_tracks_last_flushed_id_across_restarts(tmp_path: Path):
+    store = ParquetStore(tmp_path)
+    assert store.trade_checkpoint is None
+    store.write_trade(_make_trade(_hour_ns(9, 1), agg_id=7))
+    store.write_trade(_make_trade(_hour_ns(9, 2), agg_id=8))
+    assert store.trade_checkpoint is None  # buffered only: nothing durable yet
+    store.close()
+    assert store.trade_checkpoint == 8
+    assert ParquetStore(tmp_path).trade_checkpoint == 8
+    assert load_trade_checkpoint(tmp_path) == 8
+
+
+def test_checkpoint_not_advanced_when_crash_before_part_is_published(tmp_path, monkeypatch):
+    import collector.storage as storage
+
+    store = ParquetStore(tmp_path)
+    store.write_trade(_make_trade(_hour_ns(9, 1), agg_id=1))
+    store._trade_writer.flush()
+
+    real = storage._replace_durably
+
+    def crash_on_part(tmp, final, dirs):
+        if final.name.startswith(storage.PART_PREFIX):
+            raise OSError("simulated power loss before rename")
+        return real(tmp, final, dirs)
+
+    monkeypatch.setattr(storage, "_replace_durably", crash_on_part)
+    store.write_trade(_make_trade(_hour_ns(9, 2), agg_id=2))
+    with pytest.raises(OSError):
+        store._trade_writer.flush()
+
+    assert load_trade_checkpoint(tmp_path) == 1  # id 2 never reached disk
+    assert _all_trade_ids(tmp_path) == [1]
+
+
+def test_checkpoint_survives_moving_the_data_root(tmp_path: Path):
+    store = ParquetStore(tmp_path / "a")
+    store.write_trade(_make_trade(_hour_ns(9, 1), agg_id=5))
+    store.close()
+    (tmp_path / "a").rename(tmp_path / "b")
+    assert load_trade_checkpoint(tmp_path / "b") == 5
+
+
+def test_corrupt_checkpoint_fails_loudly(tmp_path: Path):
+    (tmp_path / "_trades_checkpoint.json").write_text("{not json")
+    with pytest.raises(RuntimeError, match="checkpoint"):
+        ParquetStore(tmp_path)

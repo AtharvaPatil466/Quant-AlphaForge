@@ -43,6 +43,8 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 
+from collector.storage import hour_parquet_files
+
 # ---------------------------------------------------------------------------
 # Thresholds
 # ---------------------------------------------------------------------------
@@ -123,7 +125,8 @@ def _total_size_bytes(root: Path) -> int:
 def _expected_book_buckets_last_24h(now: datetime) -> list[str]:
     """Return hour-bucket strings (YYYY-MM-DD/HH) for every UTC hour in [now-24h, now).
 
-    The storage layout is:  book_snapshots/YYYY-MM-DD/HH.parquet
+    The storage layout is:  book_snapshots/YYYY-MM-DD/HH/part-*.parquet
+    (legacy: book_snapshots/YYYY-MM-DD/HH.parquet).
     So we enumerate exactly 24 bucket strings.
     """
     buckets = []
@@ -144,8 +147,7 @@ def _find_missing_buckets(book_snapshots_root: Path, now: datetime) -> list[str]
     missing = []
     for bucket in expected:
         day, hour = bucket.split("/")
-        path = book_snapshots_root / day / f"{hour}.parquet"
-        if not path.exists():
+        if not hour_parquet_files(book_snapshots_root / day, hour):
             missing.append(bucket)
     return missing
 

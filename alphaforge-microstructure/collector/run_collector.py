@@ -110,8 +110,16 @@ async def _heartbeat(counters: _Counters) -> None:
 async def _run(symbol: str, out_root: Path, log_dir: Path) -> None:
     store = ParquetStore(out_root)
     collector = BinanceFuturesCollector(symbol=symbol)
-    poller = RestTradePoller(symbol=symbol)
     counters = _Counters()
+
+    def _record_trade_gap(gap: dict) -> None:
+        store.write_gap(gap)
+        counters.gaps += 1
+
+    # Resume after the last trade durably on disk (None -> cold start).
+    poller = RestTradePoller(symbol=symbol, start_after_id=store.trade_checkpoint,
+                             on_gap=_record_trade_gap)
+    log.info("trade poller resuming after agg_trade_id=%s", store.trade_checkpoint)
 
     stop_event = asyncio.Event()
 

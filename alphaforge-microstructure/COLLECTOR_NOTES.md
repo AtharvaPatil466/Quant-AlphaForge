@@ -81,14 +81,21 @@ events while REST polling is active to avoid double-counting.
    (75%), so the burst-drain path can never trip the hard limit and earn a 418/429
    ban. At the 1 s default that is 1200 weight/min — comfortably under cap.
 
-5. **Cross-restart overlap → dedup by `agg_trade_id` downstream.** Within a single
-   process run, dedup is exact (monotonic `last_seen_id`). Across a restart the
-   poller cold-starts with no `fromId` and re-fetches the most recent ~1000
-   trades to re-seed, which can re-emit trades already written before the crash.
-   `agg_trade_id` is stored on every row and is unique/monotonic, so any analysis
-   pass MUST dedup the trade tape by `agg_trade_id` (the existing
-   `validation/live_vs_archive.py` already indexes by it). Treat the trades table
-   as a multiset keyed by `agg_trade_id`, not as already-unique.
+5. **Restarts resume from a durable checkpoint (since 2026-12).** The store
+   writes `data/_trades_checkpoint.json` = last `agg_trade_id` durably in a
+   parquet part, never ahead of it (protocol in `collector/storage.py`); a
+   restarted poller pages from `fromId = checkpoint + 1`, so a crash or SIGKILL
+   loses nothing and re-writes nothing. Any hole in the id sequence (in a page,
+   between pages, or across a restart) is logged and appended to `_gaps.jsonl`
+   as `{"reason": "trade_id_gap:<first>..<last>", "stream": "trades", ...}`,
+   which `health_check`'s gap-rate alarm counts. With no checkpoint (fresh data
+   root, or data from the pre-checkpoint collector) the poller still cold-starts
+   on the most recent ~1000 trades. Data collected **before** this change can
+   contain cross-restart duplicates, so analysis passes MUST still dedup the
+   trade tape by `agg_trade_id` (`validation/live_vs_archive.py` indexes by it).
+   On-disk layout is now one immutable parquet part per flush
+   (`<table>/<day>/<HH>/part-<ns>.parquet`); legacy `<day>/<HH>.parquet` files
+   are still read.
 
 ## Inherited caveats (from the design doc, unchanged)
 

@@ -37,3 +37,52 @@ def test_constructs_both_data_sources():
 
     assert BinanceFuturesCollector(symbol="BTCUSDT").symbol == "BTCUSDT"
     assert RestTradePoller(symbol="BTCUSDT").symbol == "BTCUSDT"
+
+
+def test_run_resumes_poller_from_checkpoint_and_records_trade_gaps(tmp_path: Path):
+    """_run must seed the poller from the store's durable checkpoint and route
+    poller gap events into _gaps.jsonl (what health_check alarms on)."""
+    import asyncio
+    import json
+
+    from collector.binance_ws import TradeEvent
+    from collector.storage import ParquetStore
+
+    seed = ParquetStore(tmp_path)
+    seed.write_trade(TradeEvent(exchange_ts_ns=1, local_ts_ns=1, agg_trade_id=99,
+                                price=1.0, size=1.0, is_buyer_maker=False))
+    seed.close()
+
+    seen: dict = {}
+
+    class _IdleBook:
+        def __init__(self, symbol):
+            pass
+
+        async def run(self):
+            await asyncio.Event().wait()
+            yield  # pragma: no cover — never reached
+
+    class _FakePoller:
+        def __init__(self, symbol, start_after_id=None, on_gap=None):
+            seen["start_after_id"] = start_after_id
+            self.on_gap = on_gap
+
+        async def run(self):
+            self.on_gap({"reason": "trade_id_gap:100..101", "ts_ns": 5})
+            raise RuntimeError("stop")
+            yield  # pragma: no cover
+
+    orig = (rc.BinanceFuturesCollector, rc.RestTradePoller)
+    rc.BinanceFuturesCollector, rc.RestTradePoller = _IdleBook, _FakePoller
+    try:
+        try:
+            asyncio.run(rc._run("BTCUSDT", tmp_path, tmp_path / "logs"))
+        except RuntimeError as e:
+            assert str(e) == "stop"
+    finally:
+        rc.BinanceFuturesCollector, rc.RestTradePoller = orig
+
+    assert seen["start_after_id"] == 99
+    gaps = [json.loads(line) for line in (tmp_path / "_gaps.jsonl").read_text().splitlines()]
+    assert gaps == [{"reason": "trade_id_gap:100..101", "ts_ns": 5}]
