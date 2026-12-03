@@ -16,14 +16,14 @@ Built a **point-in-time S&P 500 membership log** (2010–2026) by walking 2,811 
 ### 2. Honest Statistical Evaluation
 Every factor goes through the same gauntlet:
 - **Information Coefficient** analysis with decay curves at 5 horizons
-- **Quintile-spread long-short backtest** with square-root market impact, Corwin-Schultz bid-ask spread, and borrow fees
+- **Quintile-spread long-short backtest** net of a parametric cost model: 1 bp commission + 2 bp fixed half-spread per unit of turnover, plus an impact term of 10 bp × turnover², with no borrow fees. (The square-root impact, Corwin-Schultz spread, and borrow-fee models in `research/cost_model.py` are applied in the capacity study, not in this backtest.)
 - **Deflated Sharpe Ratio** (Bailey & López de Prado, 2014) across the full trial set — DSR > 0.95 required
 - **Hansen SPA** (2005) and **White's Reality Check** (2000) for data-snooping adjustment
 - **Purged + embargoed k-fold CV** (López de Prado, 2018) to prevent label leakage
 - **Sector-neutral variant** and **held-out OOS window** with 21-day embargo
 
 ### 3. Architecturally Correct Backtesting
-The event-driven backtest engine enforces no-look-ahead (raises on future data access), no same-bar fills (requires next-bar timestamps), and per-fill cash costs. This is a deliberate architectural constraint, not just good practice — the engine makes it physically impossible to write a backtest with the most common biases.
+The event-driven backtest engine guards against look-ahead at runtime (`BarHistory` raises on future data access), rejects same-bar fills (requires next-bar timestamps), and charges per-fill cash costs. These are runtime checks in that one engine, not type-level guarantees, and the substrate results did not use it: the factor and substrate studies run their own panel backtests, where point-in-time correctness depends on how each study lags its inputs (see [ENGINE_CONSOLIDATION_DESIGN.md](alphaforge-python/backtest/ENGINE_CONSOLIDATION_DESIGN.md) §1).
 
 ### 4. Multi-Agent RL with Honest Self-Assessment
 Neuroevolution (NSGA-II) + PPO + MAML + HMM regime detection. The rigor report's headline finding: **0% of agents beat equal-weight on the same window.** This is reported honestly, not hidden. The absolute Sharpe of ~1 is entirely beta to a bull market. [Rigor report →](alphaforge-marl/research/out/marl_rigor_report.md)
