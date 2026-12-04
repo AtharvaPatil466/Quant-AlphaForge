@@ -27,6 +27,7 @@ others use 1000, and a shared default would silently change call sites.
 
 from __future__ import annotations
 
+import hashlib
 import sys
 from pathlib import Path
 from typing import Dict
@@ -52,6 +53,11 @@ DEFAULT_BOOT_BLOCKS = 21
 MIN_OBS = 30
 
 TRADING_DAYS = int(ANNUALIZATION)
+
+
+def bootstrap_seed(name: str) -> int:
+    """Give each named bootstrap a repeatable 64-bit NumPy seed."""
+    return int(hashlib.sha256(name.encode()).hexdigest()[:16], 16)
 
 
 def ann_sharpe(r: pd.Series) -> float:

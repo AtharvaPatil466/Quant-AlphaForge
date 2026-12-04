@@ -31,14 +31,15 @@ from research import factor_study as fs  # noqa: E402
 SEED = 42
 
 
-def synthetic_panel(universe_mode: str | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+def synthetic_panel(universe_mode: str | None = None) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     dates = pd.bdate_range(fs.STUDY_START, fs.STUDY_END)
     closes, volumes = {}, {}
     for ticker in fs.ALL_REAL_TICKERS:
         closes[ticker], volumes[ticker] = generate_prices(ticker, len(dates) - 1, seed=SEED)
-    return pd.DataFrame(closes, index=dates), pd.DataFrame(volumes, index=dates)
+    marks = pd.DataFrame(closes, index=dates)
+    return marks, pd.DataFrame(volumes, index=dates), marks
 
 
 if __name__ == "__main__":
-    fs.load_panel = synthetic_panel
+    fs.load_study_panels = synthetic_panel
     fs.main()

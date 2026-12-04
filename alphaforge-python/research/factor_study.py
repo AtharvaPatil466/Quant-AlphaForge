@@ -40,6 +40,7 @@ from data.market.universe import ALL_REAL_TICKERS, REAL_TICKER_SPECS
 from research._stats import (
     ann_return,
     ann_sharpe,
+    bootstrap_seed,
     max_drawdown,
     stationary_bootstrap_sharpe,
 )
@@ -602,14 +603,14 @@ def _run_variant(label: str, factors: Dict[str, pd.DataFrame],
         sharpe_candidates_net.append(metrics["net"]["sharpe"])
         boot = stationary_bootstrap_sharpe(ls_net.to_numpy(),
                                            reps=BOOT_REPS, mean_block=BOOT_BLOCKS,
-                                           seed=abs(hash((label, name))) % (2**31))
+                                           seed=bootstrap_seed(f"{label}/{name}/net"))
         metrics["net"]["sharpe_bootstrap"] = boot
 
         if reference_factors is not None and len(ls_net) >= 30:
             alpha = compute_portfolio_alpha(
                 ls_net, reference_factors,
                 bootstrap_reps=BOOT_REPS, bootstrap_block=BOOT_BLOCKS,
-                bootstrap_seed=abs(hash((label, name, "alpha"))) % (2**31),
+                bootstrap_seed=bootstrap_seed(f"{label}/{name}/alpha"),
             )
             metrics["ff5_alpha"] = alpha
 

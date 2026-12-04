@@ -45,6 +45,7 @@ from data.market.universe import ALL_REAL_TICKERS
 from research._stats import (
     ann_return,
     ann_sharpe,
+    bootstrap_seed,
     max_drawdown,
     stationary_bootstrap_sharpe,
 )
@@ -208,7 +209,7 @@ def regime_conditional_sharpe(net: pd.Series, benchmark: pd.Series) -> Dict[str,
         if len(r) >= 30:
             boot = stationary_bootstrap_sharpe(r.to_numpy(), reps=BOOT_REPS,
                                                mean_block=BOOT_BLOCKS,
-                                               seed=abs(hash(label)) % (2**31))
+                                               seed=bootstrap_seed(label))
         else:
             boot = {"mean": 0.0, "ci_lo": 0.0, "ci_hi": 0.0, "p_positive": 0.0}
         out[label] = {
@@ -287,7 +288,7 @@ def main():
         gross = bt["gross"]
         boot = stationary_bootstrap_sharpe(net.to_numpy(),
                                            reps=BOOT_REPS, mean_block=BOOT_BLOCKS,
-                                           seed=abs(hash(aum)) % (2**31))
+                                           seed=int(aum) % (2**31))
         curve.append({
             "aum_dollar": float(aum),
             "gross_sharpe": ann_sharpe(gross),
