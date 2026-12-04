@@ -1,5 +1,14 @@
 # AlphaForge — Tier 1 Methodology Validation: Final Writeup
 
+## Dated correction · 2026-12-03
+
+The monthly MV backtest earned costs when it shorted a net factor sleeve. The correction fits on gross returns and charges net stock trades. Published FF5-adjusted Sharpe in OOS-A / OOS-B was +3.06 / +2.43. The accounting-only replay gave −1.25 / −0.27 on the historical universe. The corrected PIT rerun gave +0.28 / −0.12. Quarterly MV now gives −0.47 / +0.67 and semiannual MV +0.22 / −0.14. The two-year-window comparisons do not support the May explanation of genuine short-horizon alpha. The corrected gates admitted 0/9 factors, 0/4 combinations and 0/8 slower variants. [Portfolio accounting and reruns](MV_ACCOUNTING_ADDENDUM_2026-12-03.md) · [Equity coverage and missing proceeds](EQUITY_DATA_ADDENDUM_2026-12-03.md)
+
+The May closed-failed decision is historical. Its economic interpretation is superseded. For 24 trials the estimated 80%-power equity Sharpe is 4.04 using canonical count-based DSR, or 4.63 holding historical trial dispersion fixed. Six published French factor premia produced zero two-window passes in both the calendar-matched and long-history checks. The original equity design therefore leaves realistic effects inconclusive. Time-block IC is descriptive and does not enter the gate. [Calibration audit](../../alphaforge-gauntlet/reports/EQUITY_CALIBRATION_2026-12-03.md)
+
+<details>
+<summary>Historical May 2026 writeup and verdict, preserved as originally issued</summary>
+
 **Author:** Atharva Patil
 **Status:** Complete (drafted 2026-05-01, §4 + §7 + abstract finalized
 2026-05-02 after the diagnostic rerun and the residualization-wiring
@@ -748,3 +757,5 @@ Total wall-clock: ~5 minutes on a single laptop. The PIT universe
 construction (Phase 1) is a separate ~90-hour build documented in
 `data/market/PIT_UNIVERSE_DESIGN.md`; its outputs are committed to
 the repo so the gauntlet does not require re-running it.
+
+</details>

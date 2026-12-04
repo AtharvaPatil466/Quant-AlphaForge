@@ -4,7 +4,24 @@
 
 AlphaForge is an end-to-end system for discovering, validating, and trading equity signals — spanning data infrastructure, factor research, multi-agent reinforcement learning, portfolio optimization, and live execution. The distinguishing feature is not the strategies; it's the statistical discipline applied to evaluating them.
 
-> **Current status:** Tier 1 and Tier 2 concluded with a FAILED verdict on 2026-05-02. Zero strategies cleared the deflation-aware, cost-honest gauntlet. The project is in a mandatory 30-day cooldown (until 2026-06-01) before any substrate pivot. See [TIER2_VERDICT.md](alphaforge-python/research/TIER2_VERDICT.md) for the final analysis.
+## Current status · 2026-12-03
+
+Eight of ten investigations closed without a qualifying strategy. Equity execution remains halted. The PIT membership history is useful, but missing prices and terminal payouts introduce survivorship bias in equity returns. Time-block IC summaries are descriptive and have no role in the equity gate. These qualifications apply to the historical overview below.
+
+| # | Investigation | Recorded decision and December interpretation |
+|---|---|---|
+| 1 | US equity factors and combinations | Closed failed. Corrected results give 0/9 single factors and 0/4 combinations. |
+| 2 | US equity MV at lower turnover | Closed failed. Corrected results give 0/8 variants. The original monthly comparator credited costs on shorts. |
+| 3 | Crypto funding carry | Closed failed. Funding predictability did not clear the net-return and deflation requirements. |
+| 4 | BTC order-book microstructure | Phase 0 uncertified in the reviewed record. A prospective amendment governs any future Phase 1 screen. |
+| 5 | Post-earnings announcement drift | Closed failed. Short out-of-sample histories leave the size of a possible edge unresolved. |
+| 6 | Indian equity flow | Closed failed. The tested out-of-sample returns reversed sign. |
+| 7 | VIX variance-risk premium | Closed failed. The evaluation was underpowered for modest Sharpes. |
+| 8 | VIX ETP sizing | Closed failed. The sizing experiment provided no qualifying result. |
+| 9 | SPY iron condors | Closed failed. The proposed conditioning signal missed its decision criteria. |
+| 10 | Kalshi favorite–longshot bias | Phase 1 inconclusive. The local v0 paper journal is frozen at 123 settlements across 32 events. V1 is pre-registered. |
+
+[Equity accounting correction](alphaforge-python/research/MV_ACCOUNTING_ADDENDUM_2026-12-03.md) · [Power and positive controls](alphaforge-gauntlet/reports/EQUITY_CALIBRATION_2026-12-03.md) · [Prediction cohort audit](alphaforge-prediction/research/FORWARD_V0_CORRECTION_2026-12-03.md)
 
 ---
 

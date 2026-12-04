@@ -1,39 +1,16 @@
-# AlphaForge — Final Research Methodology & Verdict
+# AlphaForge equity research verdict
 
-*A deflation-aware, cost-honest evaluation of equity signals on the S&P 500.*
+## Correction issued 2026-12-03
 
-**Author:** Atharva Patil  
-**Date:** May 2026  
-**Status:** **CLOSED FAILED**. Tier 1 and Tier 2 methodology validation concluded with 0 surviving strategies. The project is currently on a 30-day cooldown before any substrate pivot.
+The historical May decision was **CLOSED FAILED**. The corrected rerun again admits zero strategies. The earlier explanation that lower turnover destroyed a genuine monthly alpha is withdrawn. Shorting after-cost factor sleeves credited the overlay with their transaction costs. Fitting on gross returns and charging the combined stock trades removes this credit. [Fix and all twelve strategy comparisons](alphaforge-python/research/MV_ACCOUNTING_ADDENDUM_2026-12-03.md)
 
----
+| Portfolio | Published FF5-adjusted Sharpe A / B | Corrected Sharpe A / B |
+|---|---:|---:|
+| Monthly MV | +3.06 / +2.43 | +0.28 / −0.12 |
+| Quarterly MV | +0.79 / +1.97 | −0.47 / +0.67 |
+| Semiannual MV | +0.95 / +0.11 | +0.22 / −0.14 |
 
-## 1. Thesis & Objective
-
-Thirty years of cross-sectional asset pricing research has documented a short list of signals with apparent predictive power for equity returns: momentum, short-term reversal, volume-based measures, volatility anomalies, and post-earnings drift. 
-
-**The question this project tried to answer was not "do these signals work?" — it was narrower and harder:**
-
-> On a point-in-time universe, with a realistic cost model, and after residualizing against the standard factor model, does any single or combined signal produce a Sharpe ratio whose 95% confidence interval excludes zero and survives multiple-testing deflation (DSR > 0.95) on held-out data?
-
-This is a high bar. The purpose of this document is to honestly report the methodology, what we used, and why every tested strategy failed this gauntlet.
-
----
-
-## 2. Infrastructure & Data Used
-
-### 2.1 Point-in-Time S&P 500 Universe
-The single largest defect in typical factor studies is survivorship bias. We reconstructed a **point-in-time S&P 500 membership log** by walking 2,811 Wikipedia revisions and enriching them with SEC EDGAR CIK data.
-- **Output:** 837 membership events (2010–2026).
-- **Coverage:** 476 tickers × 2,514 trading days from 2016-01-04 to 2025-12-31, using yfinance OHLCV data. 
-
-### 2.2 Risk Model Residualization (FF5 + UMD)
-Every Information Coefficient (IC) and Sharpe Ratio in the final evaluation was computed on **Fama-French 5 + Momentum (UMD) residualized returns**.
-- We built a local replica of the FF5+UMD factors to validate against Ken French's published returns.
-- Returns were residualized using a no-look-ahead 252-day rolling OLS regression.
-- **Why:** To ensure we were measuring true *alpha*, not just static beta or style exposures (e.g., small-cap or value tilts).
-
----
+The study ranks observed index members using information available on the ranking date. Prices from outside membership can mark a position held through a removal. Missing terminal proceeds remain an important bias. The revised panel has 661 priced names and 2,514 sessions. Ranks and stock returns use observed inputs. At evaluation time a portfolio regression on FF5 plus momentum supplies the alpha-adjusted return series. [PIT correction and factor-by-factor results](alphaforge-python/research/EQUITY_DATA_ADDENDUM_2026-12-03.md)
 
 ## 3. Signals & Combinations Evaluated
 
@@ -58,66 +35,13 @@ We tested **9 cross-sectional factors** and **4 portfolio-level combination stra
 
 ---
 
-## 4. The Statistical Gauntlet & Cost Model
+## Decision and interpretation
 
-Every strategy had to survive a strict evaluation pipeline:
+The gate requires DSR above 0.95, a stationary-bootstrap 95% Sharpe interval excluding zero in each window, and matching signs across windows. A and B cover 2022–23 and 2024–25. The corrected cost is 0.0003 times turnover plus 0.001 times turnover squared. The observed end-to-end result was 0/9 single factors, 0/4 combinations and 0/8 Tier 2 variants. Time-block IC summaries describe variation across dates and do not fit or evaluate an estimator on a purged training set.
 
-- **Cost Model:** 1 bp commission, 2 bp half-spread, and 10 bp linear impact per unit of turnover.
-- **Stationary-Bootstrap Sharpe CI:** 2,000 reps, mean block 21 days.
-- **OOS Windows:** Two strictly held-out, non-overlapping windows: **OOS-A (2022–2023)** and **OOS-B (2024–2025)**.
-- **Deflated Sharpe Ratio (DSR):** Deflated against the full 24-trial set to account for multiple testing.
+Under the equity configuration with 24 trials and 501/502 sessions, the estimated 80%-power annualized Sharpe is 4.04 for the canonical count-based gate and 4.63 conditional on the historical mixed trial dispersion. None of six Ken French positive controls passed both windows, including when evaluated across two 31-year halves. The equity gate gives insufficient evidence to promote a strategy and leaves plausible smaller effects unresolved. [Calibration and positive controls](alphaforge-gauntlet/reports/EQUITY_CALIBRATION_2026-12-03.md)
 
-**The Binary Gate:** To pass, a strategy required DSR > 0.95, a bootstrap 95% CI excluding zero, and sign agreement across *both* OOS windows.
 
----
+## Verification on 2026-12-04
 
-## 5. Tier 1 Results: How We Failed
-
-**Headline:** 0 of 9 single factors and 0 of 4 combination strategies cleared the gate.
-
-### 5.1 Single Factors Destroyed
-Once evaluated on the PIT universe with FF5+UMD residualized returns and realistic costs, **every single factor produced a negative full-period Sharpe**. The alpha seen in early raw-return tests was entirely beta/style exposure.
-
-### 5.2 The MV Combination False Hope
-The Markowitz (MV) combination yielded highly positive alpha-residual OOS Sharpes: **+3.06 in OOS-A** and **+2.43 in OOS-B**. 
-- The alpha was statistically significant (t > 3).
-- The signal was genuinely orthogonal to FF5+UMD (R² < 16%).
-- Its mechanism was "short everything": placing negative weights on 8 of the 9 structurally decaying factors.
-
-**However, it failed the deflation gate.** The DSR landed at 0.92 in OOS-A and 0.70 in OOS-B, falling short of the 0.95 hurdle. 
-
-**Tier 1 Diagnosis:** We hypothesized this was a Row 2 failure: *"Real signal, eaten by costs and multiple-testing deflation."* The logic was that the 21-day turnover was too high, destroying the otherwise valid alpha.
-
----
-
-## 6. Tier 2 Verdict: Why We Failed
-
-Tier 2 was designed specifically to test the Tier 1 hypothesis: if the MV signal was real but killed by turnover, lowering the rebalance frequency should preserve or amplify the alpha (since cost drag scales linearly with turnover).
-
-We tested the MV recipe at **quarterly (63-day)** and **semi-annual (126-day)** rebalance horizons. 
-
-**The result conclusively falsified the hypothesis:**
-
-| Strategy | OOS-A α-residual | OOS-B α-residual |
-|---|---:|---:|
-| MV-21 (Tier 1 baseline) | **+3.06** | **+2.43** |
-| MV-63 | +0.79 | +1.97 |
-| MV-126 | +0.95 | +0.11 |
-
-Lowering the turnover **destroyed the alpha**. 
-
-### 6.1 The Final Conclusion
-The MV-21 alpha was not a robust cross-sectional anomaly trapped behind a cost wall. It was a **fragile, short-horizon-specific phenomenon** (likely a 21-day residualized mean-reversion artifact) that completely failed to transport to longer horizons or survive rigorous statistical deflation.
-
-The combination of rigorous residualization, a point-in-time universe, honest transaction costs, and multiple-testing deflation left exactly zero alpha from this entire class of textbook cross-sectional signals.
-
----
-
-## 7. What Comes Next
-
-AlphaForge succeeded as a **methodology and infrastructure validation**. The framework correctly identified that the signals lacked true edge, preventing the deployment of capital into an overfitted strategy.
-
-**Project Status:**
-With the failure of the Tier 2 gate on 2026-05-02, the project entered a mandatory 30-day cooldown (until 2026-06-01) per the failure-path pre-commit. No new equity factors, strategies, or MARL runs will be attempted.
-
-The next step is a **Substrate Change Memo** to evaluate whether the founder path should pivot to a new asset class (futures, crypto) or a new frequency (microstructure, event-driven), building upon the robust statistical gauntlet developed here.
+A fresh run starting at the raw Phase 3 reference and characteristics files reproduced the correction from local prices and archived PIT membership. The raw-return single-factor sensitivity also admitted 0/9. The legacy 50-name momentum and pairs grids reproduced all 15 and 3 net Sharpes exactly. Their respective maximum raw Sharpes were +0.5668 and −3.4862 in both runs. These maxima enter the historical mixed-family DSR. The published and corrected Sharpe, 95% interval, DSR and decision are tabulated for all 42 strategy-window comparisons. [Full equity rerun](alphaforge-python/research/EQUITY_RERUN_2026-12-04.csv)
