@@ -4,24 +4,26 @@
 
 AlphaForge is an end-to-end system for discovering, validating, and trading equity signals — spanning data infrastructure, factor research, multi-agent reinforcement learning, portfolio optimization, and live execution. The distinguishing feature is not the strategies; it's the statistical discipline applied to evaluating them.
 
-## Current status · 2026-12-03
+## Current status · 2026-12-04
 
-Eight of ten investigations closed without a qualifying strategy. Equity execution remains halted. The PIT membership history is useful, but missing prices and terminal payouts introduce survivorship bias in equity returns. Time-block IC summaries are descriptive and have no role in the equity gate. These qualifications apply to the historical overview below.
+AlphaForge tests trading hypotheses on ten data substrates against pre-registered gates. The gates combine cost-inclusive backtests, deflated Sharpe ratios, bootstrap intervals and replication in two out-of-sample windows. The headline results were audited and corrected in December 2026; the table gives each substrate's current status. The main finding is that the gate's detection floor is above realistic effect sizes at these sample lengths, so the equity, PEAD and VIX failures do not show that those effects are absent.
 
-| # | Investigation | Recorded decision and December interpretation |
-|---|---|---|
-| 1 | US equity factors and combinations | Closed failed. Corrected results give 0/9 single factors and 0/4 combinations. |
-| 2 | US equity MV at lower turnover | Closed failed. Corrected results give 0/8 variants. The original monthly comparator credited costs on shorts. |
-| 3 | Crypto funding carry | Closed failed. Funding predictability did not clear the net-return and deflation requirements. |
-| 4 | BTC order-book microstructure | Phase 0 uncertified in the reviewed record. A prospective amendment governs any future Phase 1 screen. |
-| 5 | Post-earnings announcement drift | Closed failed. Short out-of-sample histories leave the size of a possible edge unresolved. |
-| 6 | Indian equity flow | Closed failed. The tested out-of-sample returns reversed sign. |
-| 7 | VIX variance-risk premium | Closed failed. The evaluation was underpowered for modest Sharpes. |
-| 8 | VIX ETP sizing | Closed failed. The sizing experiment provided no qualifying result. |
-| 9 | SPY iron condors | Closed failed. The proposed conditioning signal missed its decision criteria. |
-| 10 | Kalshi favorite–longshot bias | Phase 1 inconclusive. The local v0 paper journal is frozen at 123 settlements across 32 events. V1 is pre-registered. |
+| # | Substrate | Date | Status | Reason | Record |
+|---|---|---|---|---|---|
+| 1 | US equity factors (Tier 1) | 2026-12-03 | INCONCLUSIVE — gate underpowered (min detectable Sharpe ≈4.0 at 80% power; gate did not pass any of six Ken French premia) | Corrected rerun: 0/9 single factors and 0/4 combinations pass. | [Writeup](alphaforge-python/research/PHASE6_WRITEUP.md) · [Power](alphaforge-gauntlet/reports/EQUITY_CALIBRATION_2026-12-03.md) |
+| 1 | MV-21 combination (Tier 1) | 2026-12-03 | CORRECTED — published +3.06/+2.43 was a cost-accounting sign error; corrected +0.28/−0.12 | Costs are now charged on net stock trades. | [Addendum](alphaforge-python/research/MV_ACCOUNTING_ADDENDUM_2026-12-03.md) · [Rerun](alphaforge-python/research/EQUITY_RERUN_2026-12-04.csv) |
+| 2 | US equity, lower turnover (Tier 2) | 2026-12-03 | INCONCLUSIVE — gate underpowered (min detectable Sharpe ≈4.0 at 80% power; gate did not pass any of six Ken French premia) | Corrected rerun: 0/8 variants pass. | [Verdict](alphaforge-python/research/TIER2_VERDICT.md) |
+| 3 | Crypto funding carry | 2026-05-15 | CLOSED FAILED | Funding predictability did not survive costs and deflation. | [Verdict](alphaforge-crypto/research/CARRY_STUDY_VERDICT.md) |
+| 4 | BTC order-book microstructure | 2026-12-04 | CLOSED, NOT RUN | No 30-day Phase 0 window was certified, so Phase 1 never ran. | [Closure](alphaforge-microstructure/research/CLOSURE_2026-12-04.md) |
+| 5 | Post-earnings drift (PEAD) | 2026-12-03 | INCONCLUSIVE — gate underpowered (min detectable Sharpe >3.5 at 80% power for its 10-trial, ~300-day design) | 0/10 trials pass; IC positive, DSR below 0.95. | [Verdict](alphaforge-pead/research/PHASE1_VERDICT.md) · [Power](alphaforge-gauntlet/power/out/mde_calibration.md) |
+| 6 | Indian equity flow | 2026-05-20 | CLOSED FAILED | Every trial had negative Sharpe in both out-of-sample windows. | [Verdict](alphaforge-india/research/GAUNTLET_VERDICT.md) |
+| 7 | VIX variance-risk premium | 2026-12-03 | INCONCLUSIVE — gate underpowered (min detectable Sharpe ≈2.4 at 80% power for its 28-trial design) | 0/28 pass; out-of-sample Sharpes −0.77 to +0.55. | [Verdict](alphaforge-vix/research/GAUNTLET_VERDICT.md) · [Power](alphaforge-gauntlet/power/out/mde_calibration.md) |
+| 8 | VIX ETP sizing | 2026-12-03 | INCONCLUSIVE — gate underpowered (same as #7) | Leverage scales mean and volatility equally, so Sharpe matches #7. | [Verdict](alphaforge-vix/research/SUBSTRATE8_VERDICT.md) |
+| 9 | SPY iron condors | 2026-05-26 | CLOSED FAILED | Entry VRP did not predict cycle P&L (correlation −0.015, required > 0). | [Verdict](alphaforge-options/research/PHASE1_VERDICT.md) |
+| 10 | Kalshi favorite–longshot bias, v0 | 2026-12-03 | consistent with FLB, not established (exact p 0.025–0.23 depending on sibling dependence) | Frozen at 123 settlements across 32 events. | [Correction](alphaforge-prediction/research/FORWARD_V0_CORRECTION_2026-12-03.md) |
+| 10 | Kalshi favorite–longshot bias, v1 | 2026-12-04 | INFEASIBLE AS REGISTERED | Its first-page sweep admits 9 events now and at most ~525 a year; it needs 1,500 per arm. | [Feasibility](alphaforge-prediction/research/V1_FEASIBILITY_2026-12-04.md) |
 
-[Equity accounting correction](alphaforge-python/research/MV_ACCOUNTING_ADDENDUM_2026-12-03.md) · [Power and positive controls](alphaforge-gauntlet/reports/EQUITY_CALIBRATION_2026-12-03.md) · [Prediction cohort audit](alphaforge-prediction/research/FORWARD_V0_CORRECTION_2026-12-03.md)
+No strategy is deployed. Equity execution remains halted.
 
 ---
 
