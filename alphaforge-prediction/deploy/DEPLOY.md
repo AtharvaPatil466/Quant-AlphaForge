@@ -139,6 +139,35 @@ expect one ALERT. It clears once the step-5 reconcile and the first scheduled
 `place` succeed. An on-host script cannot report its own host's death: set
 `HEALTHCHECKS_URL` (pinged every run) for an external dead-man.
 
+## v0 settlements-only appendix
+
+The v0 record is frozen (`research/frozen_v0/`, see
+`research/FORWARD_V0_CORRECTION_2026-12-03.md`). Its 571 open entries settle
+into a separate appendix, never into the frozen copy or the v0/v1 journals:
+
+    python -m research.v0_appendix reconcile --dry-run    # fetch + count, writes nothing
+    python -m research.v0_appendix reconcile              # appends to data/v0_appendix/settlements.jsonl
+    python -m research.v0_appendix reconcile --output-root PATH
+
+Run from `alphaforge-prediction/`, or in the container with
+`docker compose run --rm --entrypoint python papertrader -m research.v0_appendix reconcile`.
+It checks the frozen journal against its recorded SHA-256 and the frozen files' bytes before and after, writes
+settlement records only (v0 accounting, `paper_trader.settle_entry`), skips
+tickers already in the appendix, refuses any ticker outside the open v0 set,
+and raises on a nonbinary settlement value. It takes `data/v0_appendix/.lock`
+while it reads and appends. It stops and exits 1 when the client's retries
+are exhausted by a 429, a 5xx or a timeout (`"stopped"` in the output);
+rerunning resumes where it stopped.
+
+Scheduling: not scheduled. `deploy/crontab` still drives
+`research.paper_trader place|reconcile` through `scripts/run_paper_trader.sh`;
+that v0 CLI is retired and exits 2 for both, so those entries fail as written,
+and `research.forward_v1` has no cron entry. On 2026-12-31, 16 of the 571 open
+v0 entries had a `close_time` in the past and 528 close in 2029 or later, so
+the appendix needs at most a weekly or monthly run. Scheduling it would need
+its own cron line (the wrapper accepts only `place|reconcile`) and its own
+dead-man key.
+
 ## Back out
 
 `crontab -r` stops accumulation; the journal is append-only and fsync'd, so a
