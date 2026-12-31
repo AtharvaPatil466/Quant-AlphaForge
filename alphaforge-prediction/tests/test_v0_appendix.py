@@ -111,6 +111,14 @@ def test_exhausted_retries_stop_the_pass(tmp_path, monkeypatch, status, stopped)
     assert not (tmp_path / appendix.APPENDIX_DIR / appendix.APPENDIX_FILE).exists()
 
 
+def test_every_ticker_failing_is_a_failed_pass(tmp_path, monkeypatch):
+    # A blanket 403 (e.g. geo-block) must exit 1 so the dead-man does not see a healthy run.
+    monkeypatch.setattr(appendix, "KalshiClient", lambda: _client({}, status=403))
+    assert appendix.main(["reconcile", "--output-root", str(tmp_path)]) == 1
+    out = appendix.reconcile(tmp_path, _client({}, status=403))
+    assert (out["stopped"], out["errors"], out["unchecked"]) == ("all_failed", 571, 0)
+
+
 def test_refuses_to_write_under_frozen_v0():
     with pytest.raises(ValueError, match="frozen_v0"):
         appendix.reconcile(FROZEN_DIR, _client(MARKETS), dry_run=True)

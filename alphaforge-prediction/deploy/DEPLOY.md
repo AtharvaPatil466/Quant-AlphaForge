@@ -57,10 +57,9 @@ installing cron:
        docker compose build
        docker compose run --rm --entrypoint python papertrader -m research.v0_appendix reconcile --dry-run
 
-   Expect `"stopped": null` and `"unchecked": 0`. `"stopped": "unreachable"`
-   or `"rate_limited"` means the host cannot use the API; stop there. A large
-   `"errors"` count with `"stopped": null` (for example a 403 on every ticker)
-   is the same problem and the dead-man does not catch it (see Alerts).
+   Expect `"stopped": null` and `"unchecked": 0`. `"stopped": "unreachable"`,
+   `"rate_limited"` or `"all_failed"` (every ticker returned an error, for
+   example a 403 geo-block) means the host cannot use the API; stop there.
 
 4. One real run through the wrapper, which writes the first log the dead-man reads:
 
@@ -112,9 +111,9 @@ not backed up here.
 A run that stops because the API is rate-limited or unreachable exits 1 and
 logs `END appendix exit=1`. A run that gives up waiting for the lock logs
 `SKIP appendix` and no END line. Neither counts as a success, so a host that
-loses the API alerts within 49 h. Not caught: a run that reaches the API but
-gets a 4xx for every ticker counts each as a per-ticker error and exits 0;
-check `"errors"` in the first logs. The settlements file itself is not
+loses the API alerts within 49 h. A run in which every ticker returns a 4xx
+(`"stopped": "all_failed"`) also exits 1. A run with only some per-ticker
+errors still exits 0, so check `"errors"` in the first logs. The settlements file itself is not
 watched: it is written only when an entry settles, so long gaps are normal.
 
 Configure in `deploy/ops.env` (copy `ops.env.example`): `ALERT_CHANNEL=telegram`

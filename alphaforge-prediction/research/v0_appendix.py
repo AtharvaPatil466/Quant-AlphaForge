@@ -161,6 +161,12 @@ def _settle_open(journal: AppendixJournal, client: KalshiClient,
         if not dry_run:
             journal.add_settlement(record)
         counts[f"settled_{result}"] += 1
+    fetched = sum(counts[k] for k in ("settled_yes", "settled_no", "still_open", "resolved_other_result"))
+    if stopped is None and counts["errors"] and not fetched:
+        # Every fetch failed with a per-ticker 4xx (e.g. a 403 geo-block): the
+        # pass learned nothing, so report it as failed rather than healthy.
+        stopped = "all_failed"
+        log.error("every market fetch failed (%d errors)", counts["errors"])
     unchecked = len(journal.open_v0) - sum(counts.values())
     return {**counts, "unchecked": unchecked, "stopped": stopped}
 
