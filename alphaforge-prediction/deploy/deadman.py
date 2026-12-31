@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
-"""Dead-man alert for the Kalshi paper trader. Host cron, every 30 min.
+"""Dead-man alert for the v0 settlements-only appendix job. Host cron, every 30 min.
 
 Alerts (Telegram or SMTP, see ops.env.example) when:
-  place      no successful run (`END place exit=0` in data/paper/logs/place-*.log)
-             for DEADMAN_PLACE_HOURS (default 25). Runs are 09/15/21, so the
-             normal gap is 12h; 25h tolerates two failed runs in a row (~25% of
-             laptop runs failed on transient network errors).
-  reconcile  same for the daily 23:30 reconcile, DEADMAN_RECONCILE_HOURS (default 49).
-  journal    data/paper/journal.jsonl unwritten for DEADMAN_JOURNAL_HOURS
-             (default 168). NOT a job-health signal: `place` writes only when it
-             finds an untraded contract, and on the laptop the journal went up to
-             14 days without a write while every job ran fine. It flags a stalled
-             accumulation; place/reconcile flag dead jobs.
+  appendix   no successful run (`END appendix exit=0` in data/paper/logs/appendix-*.log)
+             for DEADMAN_APPENDIX_HOURS (default 49: the daily 23:30 run plus one
+             failed run). A run that stopped because the API was rate-limited or
+             unreachable ends `exit=1`, and a lock SKIP writes no END line, so
+             neither counts as a success.
+
+The settlements file itself is not checked: it is written only when an open v0
+entry settles, and 528 of the 571 close in 2029 or later, so weeks without a
+write are normal.
 
 De-duplicated: one alert when the problem set changes, a reminder every
 ALERT_REPEAT_HOURS (default 24) while it persists, one RECOVERED when it clears.
@@ -44,9 +43,8 @@ from pathlib import Path
 JOB = "alphaforge-papertrader"
 DEPLOY_DIR = Path(__file__).resolve().parent
 # Written by scripts/run_paper_trader.sh at the end of every run.
-RUN_END = re.compile(r"^\[(\S+)\] END (place|reconcile)\s+exit=(\d+)")
-JOB_LIMITS = (("place", "DEADMAN_PLACE_HOURS", 25.0),
-              ("reconcile", "DEADMAN_RECONCILE_HOURS", 49.0))
+RUN_END = re.compile(r"^\[(\S+)\] END (\w+)\s+exit=(\d+)")
+JOB_LIMITS = (("appendix", "DEADMAN_APPENDIX_HOURS", 49.0),)
 
 
 # --- job-specific -------------------------------------------------------------
@@ -79,17 +77,6 @@ def checks(env: dict[str, str], now: float) -> dict[str, str]:
             problems[job] = f"no successful run on record in {paper / 'logs'}"
         elif now - ok[job] > limit_h * 3600:
             problems[job] = f"last successful run {(now - ok[job]) / 3600:.1f} h ago (limit {limit_h:g} h)"
-
-    journal = paper / "journal.jsonl"
-    limit_h = float(env.get("DEADMAN_JOURNAL_HOURS") or 168)
-    try:
-        age_h = (now - journal.stat().st_mtime) / 3600
-    except FileNotFoundError:
-        problems["journal"] = f"missing: {journal}"
-    else:
-        if age_h > limit_h:
-            problems["journal"] = (f"no entry/settlement written for {age_h:.0f} h (limit {limit_h:g} h): "
-                                   "accumulation stalled; see place/reconcile for job health")
     return problems
 
 
@@ -102,27 +89,21 @@ def _job_self_test(now: float) -> None:
         logs = paper / "logs"
         logs.mkdir()
         env = {"PAPER_DIR": d}
-        assert set(checks(env, now)) == {"place", "reconcile", "journal"}, "empty dir must alert"
+        assert set(checks(env, now)) == {"appendix"}, "empty dir must alert"
 
-        (logs / "place-20261201.log").write_text(
-            f"[{iso(5 * 3600)}] BEGIN place  (host=x pid=1)\n"
-            f"[{iso(5 * 3600)}] END place  exit=0\n"
-            f"[{iso(600)}] END place  exit=1\n")              # later failure doesn't hide the success
-        (logs / "reconcile-20261130.log").write_text(f"[{iso(60 * 3600)}] END reconcile  exit=0\n")
-        journal = paper / "journal.jsonl"
-        journal.write_text('{"kind":"entry"}\n')
-        os.utime(journal, (now - 3600, now - 3600))
-        assert set(checks(env, now)) == {"reconcile"}, checks(env, now)   # 60 h > 49 h
+        # Retired v0 jobs' successes never stand in for the appendix.
+        (logs / "reconcile-20261202.log").write_text(f"[{iso(60)}] END reconcile  exit=0\n")
+        (logs / "appendix-20261202.log").write_text(f"[{iso(60)}] END appendix  exit=1\n")
+        assert set(checks(env, now)) == {"appendix"}, "exit=1 (API unreachable) is not a success"
 
-        (logs / "reconcile-20261202.log").write_text(f"[{iso(3600)}] END reconcile  exit=0\n")
+        (logs / "appendix-20261129.log").write_text(f"[{iso(60 * 3600)}] END appendix  exit=0\n")
+        assert set(checks(env, now)) == {"appendix"}, checks(env, now)   # 60 h > 49 h
+
+        (logs / "appendix-20261201.log").write_text(
+            f"[{iso(5 * 3600)}] BEGIN appendix  (host=x pid=1)\n"
+            f"[{iso(5 * 3600)}] END appendix  exit=0\n")  # the later failure doesn't hide it
         assert checks(env, now) == {}, checks(env, now)
-
-        assert set(checks({**env, "DEADMAN_PLACE_HOURS": "4"}, now)) == {"place"}
-        (logs / "place-20261202.log").write_text(f"[{iso(60)}] END place  exit=1\n")
-        assert set(checks({**env, "DEADMAN_PLACE_HOURS": "4"}, now)) == {"place"}, "exit=1 is not a success"
-
-        os.utime(journal, (now - 200 * 3600, now - 200 * 3600))
-        assert set(checks(env, now)) == {"journal"}, checks(env, now)
+        assert set(checks({**env, "DEADMAN_APPENDIX_HOURS": "4"}, now)) == {"appendix"}
 
 
 # --- shared shape (keep in step with the other deploy dir) -------------------

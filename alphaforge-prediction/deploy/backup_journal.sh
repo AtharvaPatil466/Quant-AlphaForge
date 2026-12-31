@@ -1,8 +1,11 @@
 #!/bin/sh
-# Nightly off-VPS backup of data/paper/journal.jsonl — the substrate's only
-# record; it cannot be regenerated (see DEPLOY.md). Writes one dated copy per
-# UTC day (journal-YYYY-MM-DD.jsonl; never pruned, ~0.4 MB each) and verifies
-# it by reading it back from the destination: sha256 and line count must match.
+# Nightly off-VPS backup of data/v0_appendix/settlements.jsonl, the appendix
+# record. The free Kalshi host does not serve deep settled history, so it may
+# not be re-fetchable later (see DEPLOY.md). The frozen v0 journal is in git
+# (research/frozen_v0/) and needs no backup. Writes one dated copy per UTC day
+# (v0-appendix-YYYY-MM-DD.jsonl; never pruned, small) and verifies it by reading
+# it back from the destination: sha256 and line count must match. Until the
+# first settlement the file does not exist and the backup exits 1.
 #
 # BACKUP_DEST (deploy/ops.env) is any rclone destination: b2:bucket/path,
 # s3:bucket/path, an sftp remote, or a local path. Cron: deploy/crontab.
@@ -12,17 +15,17 @@ set -eu
 DEPLOY_DIR="$(cd "$(dirname "$0")" && pwd)"
 [ -f "$DEPLOY_DIR/ops.env" ] && . "$DEPLOY_DIR/ops.env"
 : "${BACKUP_DEST:?set BACKUP_DEST in $DEPLOY_DIR/ops.env (see ops.env.example)}"
-JOURNAL="${JOURNAL:-$DEPLOY_DIR/../data/paper/journal.jsonl}"
+JOURNAL="${JOURNAL:-$DEPLOY_DIR/../data/v0_appendix/settlements.jsonl}"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 [ -s "$JOURNAL" ] || { echo "journal missing or empty, refusing: $JOURNAL" >&2; exit 1; }
-# Complete lines only: place/reconcile may be appending right now.
+# Complete lines only: the appendix run may be appending right now.
 lines="$(wc -l < "$JOURNAL" | tr -d ' ')"
 head -n "$lines" "$JOURNAL" > "$TMP/journal.jsonl"
 
-dest="$BACKUP_DEST/journal-$(date -u +%Y-%m-%d).jsonl"
+dest="$BACKUP_DEST/v0-appendix-$(date -u +%Y-%m-%d).jsonl"
 rclone copyto "$TMP/journal.jsonl" "$dest"
 rclone cat "$dest" > "$TMP/readback.jsonl"
 
