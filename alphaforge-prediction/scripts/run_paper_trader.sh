@@ -72,8 +72,11 @@ LOCK_STALE_SECS=3600
 clear_stale_lock() {
   local lock_mtime age
   [ -d "$LOCK_DIR" ] || return 0
-  # mtime epoch seconds: BSD/macOS `stat -f %m`, GNU/Linux `stat -c %Y`.
-  lock_mtime=$(stat -f %m "$LOCK_DIR" 2>/dev/null || stat -c %Y "$LOCK_DIR" 2>/dev/null) || return 0
+  # mtime epoch seconds: GNU/Linux `stat -c %Y` FIRST, then BSD/macOS `stat -f %m`.
+  # Never BSD-first: GNU `stat -f` is --file-system, prints a report starting
+  # "File:" and that text, not an epoch, gets captured (crashes under set -u).
+  # BSD `stat -c` is an illegal option and prints nothing to stdout.
+  lock_mtime=$(stat -c %Y "$LOCK_DIR" 2>/dev/null || stat -f %m "$LOCK_DIR" 2>/dev/null) || return 0
   age=$(( $(date +%s) - lock_mtime ))
   if [ "$age" -gt "$LOCK_STALE_SECS" ]; then
     echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) WARN clearing stale lock (age ${age}s)" >> "$LOG_FILE"

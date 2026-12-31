@@ -9,9 +9,11 @@ against a stub interpreter that detects concurrent execution.
 from __future__ import annotations
 
 import os
+import shlex
 import shutil
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -29,6 +31,19 @@ echo "start $cmd" >> "$events"
 sleep {STUB_RUN_SECS}
 echo "end $cmd" >> "$events"
 rmdir "$events.active" 2>/dev/null || true
+"""
+
+# Stand-in for GNU coreutils `stat`, so the Linux behaviour is tested on macOS
+# too: `-c %Y` prints the mtime epoch, and `-f` is --file-system, which prints
+# a report instead of failing. The wrapper once tried BSD `stat -f %m` first,
+# captured "File: ..." and died under set -u on Linux
+# (`line 77: File: unbound variable`).
+GNU_STAT = f"""#!/bin/bash
+if [ "$1" = -c ] && [ "$2" = %Y ]; then
+  exec {shlex.quote(sys.executable)} -c 'import os, sys; print(int(os.stat(sys.argv[1]).st_mtime))' "$3"
+fi
+echo "  File: \\"${{@: -1}}\\""
+echo "    ID: 0        Namelen: 255     Type: ext2/ext3"
 """
 
 
@@ -83,12 +98,20 @@ def test_gives_up_with_skip_when_lock_held_past_wait(project: Path) -> None:
     assert "SKIP reconcile" in log
 
 
-def test_clears_stale_lock(project: Path) -> None:
+@pytest.mark.parametrize("gnu_stat", [False, True], ids=["system-stat", "gnu-stat"])
+def test_clears_stale_lock(project: Path, gnu_stat: bool) -> None:
     lock = project / "data" / "paper" / ".paper_trader.lock"
     lock.mkdir(parents=True)
     old = 10_000
     os.utime(lock, (lock.stat().st_atime - old, lock.stat().st_mtime - old))
+    env = _env(project)
+    if gnu_stat:
+        shim = project / "bin" / "stat"
+        shim.parent.mkdir()
+        shim.write_text(GNU_STAT)
+        shim.chmod(shim.stat().st_mode | stat.S_IEXEC)
+        env["PATH"] = f"{shim.parent}{os.pathsep}{env['PATH']}"
 
-    assert _run(project, "place", _env(project)).wait(timeout=30) == 0
+    assert _run(project, "place", env).wait(timeout=30) == 0
     assert _events(project)[-1] == "end place"
     assert not lock.exists()  # released on exit
