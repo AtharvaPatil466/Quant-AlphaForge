@@ -1,6 +1,6 @@
 # AlphaForge
 
-**A quantitative alpha research platform built as the foundational stack for a future hedge fund.**
+**A quantitative research platform that tests trading hypotheses against pre-registered statistical gates.**
 
 AlphaForge is an end-to-end system for discovering, validating, and trading equity signals — spanning data infrastructure, factor research, multi-agent reinforcement learning, portfolio optimization, and live execution. The distinguishing feature is not the strategies; it's the statistical discipline applied to evaluating them.
 
@@ -56,16 +56,16 @@ Live paper trading via Alpaca with a 6-trigger kill switch (drawdown, single-day
 
 | Sub-project | What it is | Status |
 |---|---|---|
-| [`alphaforge-python`](alphaforge-python/) | Core research stack: PIT S&P 500 universe, factor library, event-driven engine, cost model, optimizer, FastAPI | Frozen. Equity Tier 1 + Tier 2 CLOSED FAILED 2026-05-02 ([verdict](alphaforge-python/research/TIER2_VERDICT.md)); data layer still consumed read-only |
+| [`alphaforge-python`](alphaforge-python/) | Core research stack: PIT S&P 500 universe, factor library, event-driven engine, cost model, optimizer, FastAPI | Frozen. Equity Tier 1 + Tier 2 INCONCLUSIVE — gate underpowered (corrected 2026-12-03; [verdict](alphaforge-python/research/TIER2_VERDICT.md)); data layer still consumed read-only |
 | [`alphaforge-marl`](alphaforge-marl/) | NSGA-II neuroevolution + PPO + MAML multi-agent RL with an HMM regime bandit | Frozen. 0% of agents beat equal-weight |
 | [`alphaforge-execution`](alphaforge-execution/) | Alpaca paper-trading loop with a 6-trigger kill switch | Frozen. `.halt` engaged, positions flattened 2026-04-25 ([pause note](alphaforge-execution/docs/TIER1_PAUSE.md)) |
 | [`alphaforge-crypto`](alphaforge-crypto/) | Binance USDT-M funding-rate carry study | CLOSED FAILED 2026-05-15. 3 of 5 gates failed, DSR 0.62 ([verdict](alphaforge-crypto/research/CARRY_STUDY_VERDICT.md)) |
-| [`alphaforge-microstructure`](alphaforge-microstructure/) | BTC-USDT L2 book + trade-tape collector with pre-committed Phase 1-3 designs | In progress. Phase 0 not certified; laptop collection stopped 2026-07-27 pending a VPS re-host ([recovery note](alphaforge-microstructure/research/PHASE0_RECOVERY.md)) |
-| [`alphaforge-pead`](alphaforge-pead/) | Post-earnings announcement drift on EDGAR XBRL + the PIT equity universe | CLOSED FAILED 2026-05-17. 0 of 10 trials ([verdict](alphaforge-pead/research/PHASE1_VERDICT.md)) |
+| [`alphaforge-microstructure`](alphaforge-microstructure/) | BTC-USDT L2 book + trade-tape collector with pre-committed Phase 1-3 designs | CLOSED, NOT RUN 2026-12-04. Phase 0 was never certified; the collector is kept as engineering infrastructure ([closure](alphaforge-microstructure/research/CLOSURE_2026-12-04.md)) |
+| [`alphaforge-pead`](alphaforge-pead/) | Post-earnings announcement drift on EDGAR XBRL + the PIT equity universe | INCONCLUSIVE — gate underpowered (2026-12-03). 0 of 10 trials ([verdict](alphaforge-pead/research/PHASE1_VERDICT.md)) |
 | [`alphaforge-india`](alphaforge-india/) | NSE delivery-percentage and flow signals on bhavcopy data | CLOSED FAILED 2026-05-20. 0 of 18 trials, OOS sign inversion ([verdict](alphaforge-india/research/GAUNTLET_VERDICT.md)) |
-| [`alphaforge-vix`](alphaforge-vix/) | VIX variance-risk-premium harvest via SVXY/VXX (substrates #7 and #8) | CLOSED FAILED 2026-05-21 at Phase 3. 0 of 28 combos; the #8 resizing also failed ([verdict](alphaforge-vix/research/GAUNTLET_VERDICT.md), [#8](alphaforge-vix/research/SUBSTRATE8_VERDICT.md)) |
+| [`alphaforge-vix`](alphaforge-vix/) | VIX variance-risk-premium harvest via SVXY/VXX (substrates #7 and #8) | INCONCLUSIVE — gate underpowered (2026-12-03). 0 of 28 combos at Phase 3; the #8 resizing leaves Sharpe unchanged ([verdict](alphaforge-vix/research/GAUNTLET_VERDICT.md), [#8](alphaforge-vix/research/SUBSTRATE8_VERDICT.md)) |
 | [`alphaforge-options`](alphaforge-options/) | SPY iron condors priced by Black-Scholes reconstruction from VIX + OHLCV | CLOSED FAILED 2026-05-26 at Phase 1. corr(VRP at entry, cycle P&L) = -0.015 ([verdict](alphaforge-options/research/PHASE1_VERDICT.md)) |
-| [`alphaforge-prediction`](alphaforge-prediction/) | Kalshi favorite-longshot-bias study + forward paper trader | Phase 1 INCONCLUSIVE 2026-06-17, underpowered ([verdict](alphaforge-prediction/research/PHASE1_VERDICT.md)); laptop forward run stopped 2026-07-27, VPS deploy in `deploy/` |
+| [`alphaforge-prediction`](alphaforge-prediction/) | Kalshi favorite-longshot-bias study + forward paper trader | v0 consistent with FLB, not established; frozen at 123 settlements ([correction](alphaforge-prediction/research/FORWARD_V0_CORRECTION_2026-12-03.md)). v1 infeasible as registered ([feasibility](alphaforge-prediction/research/V1_FEASIBILITY_2026-12-04.md)) |
 | [`alphaforge-gauntlet`](alphaforge-gauntlet/) | `afgauntlet`: the shared, tested statistics package (DSR, bootstrap CIs, SPA/Reality Check, purged CV, pre-commit hashing) | Active library behind every new verdict |
 
 ---
@@ -190,9 +190,9 @@ These are explicitly documented, not hidden. Fixing 1–4 requires data subscrip
 
 | Document | Purpose |
 |---|---|
-| [TIER1_STATUS.txt](TIER1_STATUS.txt) | Master plan + phase progress for the hedge-fund-seed validation |
-| [PHASE6_WRITEUP.md](alphaforge-python/research/PHASE6_WRITEUP.md) | The Tier 1 honest writeup of the failed result |
-| [TIER2_VERDICT.md](alphaforge-python/research/TIER2_VERDICT.md) | Final failure verdict and 30-day cooldown pre-commit |
+| [TIER1_STATUS.txt](TIER1_STATUS.txt) | Tier 1 master plan and phase log; opens with the 2026-12-03 correction |
+| [PHASE6_WRITEUP.md](alphaforge-python/research/PHASE6_WRITEUP.md) | Tier 1 writeup; opens with the 2026-12-03 correction |
+| [TIER2_VERDICT.md](alphaforge-python/research/TIER2_VERDICT.md) | Tier 2 verdict; opens with the 2026-12-03 correction |
 | [RESEARCH_WRITEUP.md](RESEARCH_WRITEUP.md) | Full research narrative and methodology |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design and technical architecture |
 | [LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md) | Engineering lessons from building a PIT universe from scratch |
