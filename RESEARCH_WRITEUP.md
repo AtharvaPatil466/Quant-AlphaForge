@@ -6,9 +6,11 @@ The historical May decision was **CLOSED FAILED**. The corrected rerun again adm
 
 | Portfolio | Published FF5-adjusted Sharpe A / B | Corrected Sharpe A / B |
 |---|---:|---:|
-| Monthly MV | +3.06 / +2.43 | +0.28 / −0.12 |
-| Quarterly MV | +0.79 / +1.97 | −0.47 / +0.67 |
-| Semiannual MV | +0.95 / +0.11 | +0.22 / −0.14 |
+| Monthly MV | +3.06 / +2.43 | +0.23 / −0.13 |
+| Quarterly MV | +0.79 / +1.97 | −0.92 / +0.72 |
+| Semiannual MV | +0.95 / +0.11 | +0.29 / −0.76 |
+
+The corrected column includes the 2026-12-31 RSI warm-up fix. Before it the three rows were +0.28 / −0.12, −0.47 / +0.67 and +0.22 / −0.14. No gate decision changed. [RSI warm-up correction](alphaforge-python/research/TIE_ORDER_ADDENDUM_2026-12-31.md)
 
 The study ranks observed index members using information available on the ranking date. Prices from outside membership can mark a position held through a removal. Missing terminal proceeds remain an important bias. The revised panel has 661 priced names and 2,514 sessions. Ranks and stock returns use observed inputs. At evaluation time a portfolio regression on FF5 plus momentum supplies the alpha-adjusted return series. [PIT correction and factor-by-factor results](alphaforge-python/research/EQUITY_DATA_ADDENDUM_2026-12-03.md)
 

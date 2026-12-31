@@ -49,8 +49,8 @@
           "p_positive": 0.514
         },
         "deflated_sharpe": {
-          "dsr": 0.01946732984733822,
-          "sr0_annualized": 0.7043815961539813
+          "dsr": 0.030047539036605127,
+          "sr0_annualized": 0.6439233365167722
         }
       },
       "unpriced_held_asset_days": 0,
@@ -123,8 +123,8 @@
           "p_positive": 0.0305
         },
         "deflated_sharpe": {
-          "dsr": 2.0037540633953693e-05,
-          "sr0_annualized": 0.7043815961539813
+          "dsr": 4.5601728084150695e-05,
+          "sr0_annualized": 0.6439233365167722
         }
       },
       "unpriced_held_asset_days": 0,
@@ -197,8 +197,8 @@
           "p_positive": 0.001
         },
         "deflated_sharpe": {
-          "dsr": 3.622485402897403e-08,
-          "sr0_annualized": 0.7043815961539813
+          "dsr": 1.0432556231478255e-07,
+          "sr0_annualized": 0.6439233365167722
         }
       },
       "unpriced_held_asset_days": 0,
@@ -255,33 +255,33 @@
     },
     "RSI Divergence": {
       "gross": {
-        "sharpe": -0.5154708476836539,
-        "ann_return": -0.11440137714855314,
-        "max_drawdown": -0.7954658631513695
+        "sharpe": -0.24976421824681955,
+        "ann_return": -0.06753782030759281,
+        "max_drawdown": -0.714753525232034
       },
       "net": {
-        "sharpe": -1.1794937693169814,
-        "ann_return": -0.22959532465611976,
-        "max_drawdown": -0.9426276373461319,
-        "avg_turnover_per_rebal": 3.2322580645161305,
+        "sharpe": -0.928737939580225,
+        "ann_return": -0.18985006735881338,
+        "max_drawdown": -0.8956552053045814,
+        "avg_turnover_per_rebal": 3.2552845528455285,
         "sharpe_bootstrap": {
-          "mean": -1.180306876430576,
-          "ci_lo": -1.7857580661483057,
-          "ci_hi": -0.5353405509977662,
-          "p_positive": 0.0
+          "mean": -0.9295803727393488,
+          "ci_lo": -1.5486917298069274,
+          "ci_hi": -0.3058949923321347,
+          "p_positive": 0.0015
         },
         "deflated_sharpe": {
-          "dsr": 7.251593589028976e-10,
-          "sr0_annualized": 0.7043815961539813
+          "dsr": 2.3346453347935263e-07,
+          "sr0_annualized": 0.6439233365167722
         }
       },
       "unpriced_held_asset_days": 0,
       "quintile_annualized_returns": [
-        0.11414861513908847,
-        0.046980188889062635,
-        -0.06236070799313842,
-        0.10569423758940322,
-        0.006855826203745252
+        0.13457611909068912,
+        -0.01411611229368781,
+        0.03386482342884256,
+        -0.02087801785322141,
+        0.07959646496422512
       ],
       "ic_decay": {
         "1": {
@@ -325,7 +325,7 @@
           "hit_rate": 0.5061240616357171
         }
       },
-      "n_days": 2607
+      "n_days": 2593
     },
     "Earnings Drift": {
       "gross": {
@@ -345,8 +345,8 @@
           "p_positive": 0.0085
         },
         "deflated_sharpe": {
-          "dsr": 1.7967374022685942e-06,
-          "sr0_annualized": 0.7043815961539813
+          "dsr": 4.504933754575761e-06,
+          "sr0_annualized": 0.6439233365167722
         }
       },
       "unpriced_held_asset_days": 0,
@@ -419,8 +419,8 @@
           "p_positive": 0.0165
         },
         "deflated_sharpe": {
-          "dsr": 2.6681070058363847e-06,
-          "sr0_annualized": 0.7043815961539813
+          "dsr": 6.576582023048607e-06,
+          "sr0_annualized": 0.6439233365167722
         }
       },
       "unpriced_held_asset_days": 0,
@@ -493,8 +493,8 @@
           "p_positive": 0.5555
         },
         "deflated_sharpe": {
-          "dsr": 0.019448699686907482,
-          "sr0_annualized": 0.7043815961539813
+          "dsr": 0.030372899749983463,
+          "sr0_annualized": 0.6439233365167722
         }
       },
       "unpriced_held_asset_days": 0,
@@ -567,8 +567,8 @@
           "p_positive": 0.0455
         },
         "deflated_sharpe": {
-          "dsr": 5.087851829960033e-05,
-          "sr0_annualized": 0.7043815961539813
+          "dsr": 0.00011020480968580169,
+          "sr0_annualized": 0.6439233365167722
         }
       },
       "unpriced_held_asset_days": 0,
@@ -641,8 +641,8 @@
           "p_positive": 0.5885
         },
         "deflated_sharpe": {
-          "dsr": 0.023683222350516037,
-          "sr0_annualized": 0.7043815961539813
+          "dsr": 0.0366594467343733,
+          "sr0_annualized": 0.6439233365167722
         }
       },
       "unpriced_held_asset_days": 0,
@@ -717,8 +717,8 @@
           "p_positive": 0.5135
         },
         "deflated_sharpe": {
-          "dsr": 0.04717005408129925,
-          "sr0_annualized": 0.5600368478330691
+          "dsr": 0.03741262374409246,
+          "sr0_annualized": 0.5955691583939201
         }
       },
       "unpriced_held_asset_days": 0,
@@ -791,8 +791,8 @@
           "p_positive": 0.0505
         },
         "deflated_sharpe": {
-          "dsr": 0.00047368837003427654,
-          "sr0_annualized": 0.5600368478330691
+          "dsr": 0.000313295688775998,
+          "sr0_annualized": 0.5955691583939201
         }
       },
       "unpriced_held_asset_days": 0,
@@ -865,8 +865,8 @@
           "p_positive": 0.0015
         },
         "deflated_sharpe": {
-          "dsr": 3.831207043290338e-07,
-          "sr0_annualized": 0.5600368478330691
+          "dsr": 2.1238014656422466e-07,
+          "sr0_annualized": 0.5955691583939201
         }
       },
       "unpriced_held_asset_days": 0,
@@ -923,33 +923,33 @@
     },
     "RSI Divergence": {
       "gross": {
-        "sharpe": -0.326635538319255,
-        "ann_return": -0.08064454606501437,
-        "max_drawdown": -0.7195714561690275
+        "sharpe": -0.44391791592005875,
+        "ann_return": -0.10216443705080935,
+        "max_drawdown": -0.7874924233947
       },
       "net": {
-        "sharpe": -0.9940347640357011,
-        "ann_return": -0.19996185969022373,
-        "max_drawdown": -0.9174542649411245,
-        "avg_turnover_per_rebal": 3.227419354838711,
+        "sharpe": -1.112457372442625,
+        "ann_return": -0.21796785357848336,
+        "max_drawdown": -0.9288265242317485,
+        "avg_turnover_per_rebal": 3.2227642276422768,
         "sharpe_bootstrap": {
-          "mean": -0.9812042167131115,
-          "ci_lo": -1.6278117396650202,
-          "ci_hi": -0.34747317433360925,
-          "p_positive": 0.0005
+          "mean": -1.1090216554770709,
+          "ci_lo": -1.7352111147862332,
+          "ci_hi": -0.47706226430993925,
+          "p_positive": 0.0
         },
         "deflated_sharpe": {
-          "dsr": 2.9775492073744915e-07,
-          "sr0_annualized": 0.5600368478330691
+          "dsr": 2.2355164732505914e-08,
+          "sr0_annualized": 0.5955691583939201
         }
       },
       "unpriced_held_asset_days": 0,
       "quintile_annualized_returns": [
-        0.09521378322549046,
-        0.02805145999283498,
-        -0.002349138623158664,
-        0.05504623916557638,
-        0.02753783091036044
+        0.11650096174566027,
+        0.0018790570893125746,
+        0.07022221219454483,
+        -0.0013071935576971505,
+        0.022491280965748484
       ],
       "ic_decay": {
         "1": {
@@ -993,7 +993,7 @@
           "hit_rate": 0.5258790991702884
         }
       },
-      "n_days": 2607
+      "n_days": 2593
     },
     "Earnings Drift": {
       "gross": {
@@ -1013,8 +1013,8 @@
           "p_positive": 0.0145
         },
         "deflated_sharpe": {
-          "dsr": 2.0798546009816516e-05,
-          "sr0_annualized": 0.5600368478330691
+          "dsr": 1.2632928432284e-05,
+          "sr0_annualized": 0.5955691583939201
         }
       },
       "unpriced_held_asset_days": 0,
@@ -1087,8 +1087,8 @@
           "p_positive": 0.2445
         },
         "deflated_sharpe": {
-          "dsr": 0.006024567734226418,
-          "sr0_annualized": 0.5600368478330691
+          "dsr": 0.004338543056868616,
+          "sr0_annualized": 0.5955691583939201
         }
       },
       "unpriced_held_asset_days": 0,
@@ -1161,8 +1161,8 @@
           "p_positive": 0.237
         },
         "deflated_sharpe": {
-          "dsr": 0.005844363851535072,
-          "sr0_annualized": 0.5600368478330691
+          "dsr": 0.004231427743271953,
+          "sr0_annualized": 0.5955691583939201
         }
       },
       "unpriced_held_asset_days": 0,
@@ -1235,8 +1235,8 @@
           "p_positive": 0.251
         },
         "deflated_sharpe": {
-          "dsr": 0.008395831205646012,
-          "sr0_annualized": 0.5600368478330691
+          "dsr": 0.006138404135746749,
+          "sr0_annualized": 0.5955691583939201
         }
       },
       "unpriced_held_asset_days": 0,
@@ -1309,8 +1309,8 @@
           "p_positive": 0.2515
         },
         "deflated_sharpe": {
-          "dsr": 0.00712575175887215,
-          "sr0_annualized": 0.5600368478330691
+          "dsr": 0.005176703150861659,
+          "sr0_annualized": 0.5955691583939201
         }
       },
       "unpriced_held_asset_days": 0,
@@ -1877,7 +1877,7 @@
   "hansen_spa": {
     "raw": {
       "T_spa": 0.087976253702414,
-      "p_value": 0.801,
+      "p_value": 0.802,
       "argmax": 0,
       "best_mean": 2.479560166460265e-05,
       "best_factor": "Momentum (12-1)"
@@ -1893,7 +1893,7 @@
   "white_reality_check": {
     "raw": {
       "T_rc": 0.087976253702414,
-      "p_value": 1.0,
+      "p_value": 0.998,
       "argmax": 0,
       "best_mean": 2.479560166460265e-05,
       "best_factor": "Momentum (12-1)"
@@ -1951,16 +1951,16 @@
     },
     "RSI Divergence": {
       "train": {
-        "n_days": 2056,
-        "sharpe": -0.8768372905445636,
-        "ann_return": -0.1790784586317251,
-        "max_drawdown": -0.8230978689378186
+        "n_days": 2042,
+        "sharpe": -1.207154160747561,
+        "ann_return": -0.2333309614473279,
+        "max_drawdown": -0.8965333775739089
       },
       "test": {
         "n_days": 522,
-        "sharpe": -1.4138070490424794,
-        "ann_return": -0.2748123832384587,
-        "max_drawdown": -0.6044006112124217
+        "sharpe": -0.7101675875959443,
+        "ann_return": -0.15000514196020887,
+        "max_drawdown": -0.44029762526185606
       }
     },
     "Earnings Drift": {
@@ -2118,25 +2118,25 @@
         "start": "2022-01-03",
         "end": "2023-12-29",
         "n_days": 520,
-        "sharpe": -0.8423164158587837,
-        "ann_return": -0.1777375668058213,
-        "max_drawdown": -0.4767279960208129,
-        "bootstrap_sharpe_mean": -0.8252034983798264,
-        "bootstrap_sharpe_ci_lo": -2.2697043056865573,
-        "bootstrap_sharpe_ci_hi": 0.5420397114827092,
-        "bootstrap_p_positive": 0.1225
+        "sharpe": -0.8785428339577869,
+        "ann_return": -0.18327505266999866,
+        "max_drawdown": -0.445948808269104,
+        "bootstrap_sharpe_mean": -0.8682874868911991,
+        "bootstrap_sharpe_ci_lo": -2.1808534567510054,
+        "bootstrap_sharpe_ci_hi": 0.45222808296750716,
+        "bootstrap_p_positive": 0.103
       },
       "OOS-B": {
         "start": "2024-01-02",
         "end": "2025-12-31",
         "n_days": 522,
-        "sharpe": -1.4138070490424794,
-        "ann_return": -0.2748123832384587,
-        "max_drawdown": -0.6044006112124217,
-        "bootstrap_sharpe_mean": -1.450396596053254,
-        "bootstrap_sharpe_ci_lo": -2.881944931779425,
-        "bootstrap_sharpe_ci_hi": -0.00037393238562600796,
-        "bootstrap_p_positive": 0.025
+        "sharpe": -0.7101675875959443,
+        "ann_return": -0.15000514196020887,
+        "max_drawdown": -0.44029762526185606,
+        "bootstrap_sharpe_mean": -0.7418167320666831,
+        "bootstrap_sharpe_ci_lo": -2.1566280801571676,
+        "bootstrap_sharpe_ci_hi": 0.6860115360595377,
+        "bootstrap_p_positive": 0.151
       }
     },
     "Earnings Drift": {
@@ -2336,8 +2336,8 @@
           "p_positive": 0.514
         },
         "deflated_sharpe": {
-          "dsr": 0.01946732984733822,
-          "sr0_annualized": 0.7043815961539813
+          "dsr": 0.030047539036605127,
+          "sr0_annualized": 0.6439233365167722
         }
       },
       "unpriced_held_asset_days": 0,
@@ -2410,8 +2410,8 @@
           "p_positive": 0.0305
         },
         "deflated_sharpe": {
-          "dsr": 2.0037540633953693e-05,
-          "sr0_annualized": 0.7043815961539813
+          "dsr": 4.5601728084150695e-05,
+          "sr0_annualized": 0.6439233365167722
         }
       },
       "unpriced_held_asset_days": 0,
@@ -2484,8 +2484,8 @@
           "p_positive": 0.001
         },
         "deflated_sharpe": {
-          "dsr": 3.622485402897403e-08,
-          "sr0_annualized": 0.7043815961539813
+          "dsr": 1.0432556231478255e-07,
+          "sr0_annualized": 0.6439233365167722
         }
       },
       "unpriced_held_asset_days": 0,
@@ -2542,33 +2542,33 @@
     },
     "RSI Divergence": {
       "gross": {
-        "sharpe": -0.5154708476836539,
-        "ann_return": -0.11440137714855314,
-        "max_drawdown": -0.7954658631513695
+        "sharpe": -0.24976421824681955,
+        "ann_return": -0.06753782030759281,
+        "max_drawdown": -0.714753525232034
       },
       "net": {
-        "sharpe": -1.1794937693169814,
-        "ann_return": -0.22959532465611976,
-        "max_drawdown": -0.9426276373461319,
-        "avg_turnover_per_rebal": 3.2322580645161305,
+        "sharpe": -0.928737939580225,
+        "ann_return": -0.18985006735881338,
+        "max_drawdown": -0.8956552053045814,
+        "avg_turnover_per_rebal": 3.2552845528455285,
         "sharpe_bootstrap": {
-          "mean": -1.180306876430576,
-          "ci_lo": -1.7857580661483057,
-          "ci_hi": -0.5353405509977662,
-          "p_positive": 0.0
+          "mean": -0.9295803727393488,
+          "ci_lo": -1.5486917298069274,
+          "ci_hi": -0.3058949923321347,
+          "p_positive": 0.0015
         },
         "deflated_sharpe": {
-          "dsr": 7.251593589028976e-10,
-          "sr0_annualized": 0.7043815961539813
+          "dsr": 2.3346453347935263e-07,
+          "sr0_annualized": 0.6439233365167722
         }
       },
       "unpriced_held_asset_days": 0,
       "quintile_annualized_returns": [
-        0.11414861513908847,
-        0.046980188889062635,
-        -0.06236070799313842,
-        0.10569423758940322,
-        0.006855826203745252
+        0.13457611909068912,
+        -0.01411611229368781,
+        0.03386482342884256,
+        -0.02087801785322141,
+        0.07959646496422512
       ],
       "ic_decay": {
         "1": {
@@ -2612,7 +2612,7 @@
           "hit_rate": 0.5061240616357171
         }
       },
-      "n_days": 2607
+      "n_days": 2593
     },
     "Earnings Drift": {
       "gross": {
@@ -2632,8 +2632,8 @@
           "p_positive": 0.0085
         },
         "deflated_sharpe": {
-          "dsr": 1.7967374022685942e-06,
-          "sr0_annualized": 0.7043815961539813
+          "dsr": 4.504933754575761e-06,
+          "sr0_annualized": 0.6439233365167722
         }
       },
       "unpriced_held_asset_days": 0,
@@ -2706,8 +2706,8 @@
           "p_positive": 0.0165
         },
         "deflated_sharpe": {
-          "dsr": 2.6681070058363847e-06,
-          "sr0_annualized": 0.7043815961539813
+          "dsr": 6.576582023048607e-06,
+          "sr0_annualized": 0.6439233365167722
         }
       },
       "unpriced_held_asset_days": 0,
@@ -2780,8 +2780,8 @@
           "p_positive": 0.5555
         },
         "deflated_sharpe": {
-          "dsr": 0.019448699686907482,
-          "sr0_annualized": 0.7043815961539813
+          "dsr": 0.030372899749983463,
+          "sr0_annualized": 0.6439233365167722
         }
       },
       "unpriced_held_asset_days": 0,
@@ -2854,8 +2854,8 @@
           "p_positive": 0.0455
         },
         "deflated_sharpe": {
-          "dsr": 5.087851829960033e-05,
-          "sr0_annualized": 0.7043815961539813
+          "dsr": 0.00011020480968580169,
+          "sr0_annualized": 0.6439233365167722
         }
       },
       "unpriced_held_asset_days": 0,
@@ -2928,8 +2928,8 @@
           "p_positive": 0.5885
         },
         "deflated_sharpe": {
-          "dsr": 0.023683222350516037,
-          "sr0_annualized": 0.7043815961539813
+          "dsr": 0.0366594467343733,
+          "sr0_annualized": 0.6439233365167722
         }
       },
       "unpriced_held_asset_days": 0,

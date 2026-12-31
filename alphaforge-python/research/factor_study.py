@@ -211,7 +211,11 @@ def prepare_analysis_returns(
 
 # ---------- vectorized factor panels (matches compute_js exactly) ----------
 def rsi14(close: pd.DataFrame) -> pd.DataFrame:
-    """Simple RSI-14 using the JS formulation (uses 15 prices → 14 changes)."""
+    """Simple RSI-14 using the JS formulation (uses 15 prices → 14 changes).
+
+    NaN until 14 consecutive changes exist. No down day keeps the JS RS = 1
+    (RSI 50) convention.
+    """
     delta = close.diff()
     gain = delta.clip(lower=0)
     loss = (-delta).clip(lower=0)
@@ -219,7 +223,8 @@ def rsi14(close: pd.DataFrame) -> pd.DataFrame:
     avg_loss = loss.rolling(14).mean()
     rs = np.where(avg_loss > 0, avg_gain / avg_loss.replace(0, np.nan), 1.0)
     rsi = 100.0 - 100.0 / (1.0 + rs)
-    return pd.DataFrame(rsi, index=close.index, columns=close.columns)
+    # An incomplete window has NaN avg_loss; without this mask it fell through to RSI 50.
+    return pd.DataFrame(rsi, index=close.index, columns=close.columns).where(avg_loss.notna())
 
 
 def build_factor_panels(close: pd.DataFrame, volume: pd.DataFrame) -> Dict[str, pd.DataFrame]:
@@ -364,7 +369,7 @@ def quintile_leg_targets(factor: pd.DataFrame, holding_period: int):
         # Stable sort: tied scores keep column order. The default quicksort leaves
         # tie order to numpy's per-CPU code path (macOS arm64 scrambles a 50-way
         # tie, Linux x86 CI kept column order), so tied cross-sections such as
-        # RSI's warm-up rows (all 0) picked different quintiles per platform.
+        # RSI's warm-up rows (all 0 until 2026-12-31) picked different quintiles per platform.
         ranked = factor.loc[dt].dropna().sort_values(kind="stable")
         size = len(ranked) // N_QUINTILES
         if len(ranked) < 2 * N_QUINTILES:
