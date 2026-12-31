@@ -1,5 +1,14 @@
 # Phase 2 paper-trader VPS deployment
 
+> **Status as of 2026-12-31 — superseded; do not re-host v0.** The v0 forward
+> harness ran 2026-06-17 → 2026-07-27 and its record is frozen at 694 entries,
+> 123 settlements and 571 open positions (consistent with FLB, not established).
+> The v0 CLI is retired, and the open positions are to be reconciled into a
+> separate settlements-only appendix with no new entries. The registered v1
+> cohort is infeasible as registered. This runbook is kept as history.
+> [v0 correction](../research/FORWARD_V0_CORRECTION_2026-12-03.md) ·
+> [v1 feasibility](../research/V1_FEASIBILITY_2026-12-04.md)
+
 Why: the forward paper run is the substrate's primary path (design §11 — Phase 1
 was underpowered on the free host, so the evidence has to accumulate forward over
 wall-clock). The laptop decommission on 2026-07-27 `bootout`'d all three launchd

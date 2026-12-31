@@ -1,5 +1,11 @@
 # Collector VPS deployment
 
+> **Status as of 2026-12-31.** The alpha study closed NOT RUN on 2026-12-04;
+> no Phase 0 window was certified and no Phase 1 is scheduled. The collector
+> remains as engineering infrastructure, and this guide is kept for running it.
+> References below to Phase 0 accumulation and Phase 1 describe the closed plan.
+> [Closure](../research/CLOSURE_2026-12-04.md)
+
 Why: the laptop is not a viable 24/7 collection host — machine sleep produced
 multi-hour book gaps nightly throughout the Phase 0 window (~14% of hour-buckets
 missing as of 2026-07-19, vs a <0.1% gap budget). A $10-20/mo VPS running the
