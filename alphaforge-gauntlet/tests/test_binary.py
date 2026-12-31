@@ -22,9 +22,11 @@ import pytest
 import afgauntlet as afg
 from afgauntlet.binary import (binary_mde, brier_score, bucket_edge_ci,
                                calibration_slope_intercept,
+                               fair_win_count_probability,
                                gate_calibration_gap, gate_edge_ci_excludes_zero,
-                               gate_net_of_fee_edge, log_loss,
-                               reliability_curve)
+                               gate_net_of_fee_edge,
+                               grouped_zero_win_probability, log_loss,
+                               max_event_share, reliability_curve)
 
 # The FLB study's cent buckets.
 CENT_BINS = [0.0, 0.05, 0.15, 0.35, 0.65, 0.85, 0.95, 1.0]
@@ -270,6 +272,75 @@ def test_public_exports_present():
     for name in ("brier_score", "log_loss", "reliability_curve",
                  "calibration_slope_intercept", "bucket_edge_ci", "binary_mde",
                  "gate_calibration_gap", "gate_edge_ci_excludes_zero",
-                 "gate_net_of_fee_edge"):
+                 "gate_net_of_fee_edge", "fair_win_count_probability",
+                 "grouped_zero_win_probability", "max_event_share"):
         assert hasattr(afg, name)
         assert name in afg.__all__
+
+
+# ─── Exact adverse-win nulls + event concentration ───────────────────────────
+
+def test_fair_win_count_probability_hand_cases():
+    # P(K=0)=.9*.8=.72, P(K=1)=.1*.8+.9*.2=.26, P(K<=1)=.98
+    assert fair_win_count_probability([.1, .2], 1) == pytest.approx((.26, .98))
+    assert fair_win_count_probability([.1, .2], 0) == pytest.approx((.72, .72))
+    assert fair_win_count_probability([.5, .5, .5], 3) == pytest.approx((.125, 1.0))
+    assert fair_win_count_probability([1.0, .3], 0) == pytest.approx((0.0, 0.0))
+    assert fair_win_count_probability([], 0) == (1.0, 1.0)
+
+
+def test_fair_win_count_probability_matches_binomial():
+    # Equal probabilities reduce to the binomial: P(K<=1 | n=4, p=.25).
+    mass, tail = fair_win_count_probability([.25] * 4, 1)
+    assert mass == pytest.approx(4 * .25 * .75 ** 3)
+    assert tail == pytest.approx(.75 ** 4 + 4 * .25 * .75 ** 3)
+
+
+@pytest.mark.parametrize("probs, wins", [
+    ([.1, 1.2], 0), ([.1, -.1], 0), ([.1, float("nan")], 0),
+    ([.1, .2], 3), ([.1, .2], -1), ([.1, .2], 1.0), ([[.1, .2]], 0),
+])
+def test_fair_win_count_probability_rejects_bad_input(probs, wins):
+    with pytest.raises(ValueError):
+        fair_win_count_probability(probs, wins)
+
+
+def test_grouped_zero_win_probability_hand_cases():
+    groups = {"A": [.1, .2], "B": [.3]}
+    assert grouped_zero_win_probability(groups, "exclusive") == pytest.approx(.7 * .7)
+    assert grouped_zero_win_probability(groups, "nested") == pytest.approx(.8 * .7)
+    # An event summing to exactly 1 under exclusivity cannot have zero wins.
+    assert grouped_zero_win_probability({"A": [.3, .7]}, "exclusive") == 0.0
+    # Nested has no sum constraint.
+    assert grouped_zero_win_probability({"A": [.6, .5]}, "nested") == pytest.approx(.4)
+
+
+def test_grouped_bounds_bracket_independent_siblings():
+    rng = np.random.default_rng(7)
+    for _ in range(50):
+        groups = {k: rng.uniform(0, 1 / 4, size=rng.integers(1, 5)) for k in range(6)}
+        flat = np.concatenate(list(groups.values()))
+        independent = fair_win_count_probability(flat, 0)[0]
+        assert (grouped_zero_win_probability(groups, "exclusive") - 1e-15
+                <= independent
+                <= grouped_zero_win_probability(groups, "nested") + 1e-15)
+
+
+@pytest.mark.parametrize("groups, siblings", [
+    ({"A": [.6, .5]}, "exclusive"),     # exclusive siblings summing above 1
+    ({}, "nested"),                     # no events
+    ({"A": []}, "nested"),              # event with no contracts
+    ({"A": [1.5]}, "nested"),           # probability outside [0, 1]
+    ({"A": [.1]}, "independent"),       # unknown sibling model
+])
+def test_grouped_zero_win_probability_rejects_bad_input(groups, siblings):
+    with pytest.raises(ValueError):
+        grouped_zero_win_probability(groups, siblings)
+
+
+def test_max_event_share():
+    assert max_event_share(["A", "B", "A", "C"]) == ("A", .5)
+    assert max_event_share(["B", "A"]) == ("B", .5)     # tie: first seen
+    assert max_event_share(iter(["X"] * 3)) == ("X", 1.0)
+    with pytest.raises(ValueError):
+        max_event_share([])
