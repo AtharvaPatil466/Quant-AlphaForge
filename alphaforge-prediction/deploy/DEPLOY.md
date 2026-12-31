@@ -9,6 +9,170 @@
 > [v0 correction](../research/FORWARD_V0_CORRECTION_2026-12-03.md) ·
 > [v1 feasibility](../research/V1_FEASIBILITY_2026-12-04.md)
 
+## What this deploy does now
+
+It schedules one research job (plus the backup and dead-man below): the v0
+settlements-only appendix, daily at 23:30 from `deploy/crontab`, as
+`scripts/run_paper_trader.sh appendix` in the container. That runs `python -m research.v0_appendix reconcile --output-root data`,
+which settles resolved open v0 entries into
+`data/v0_appendix/settlements.jsonl` (see the appendix section below). It
+places nothing and never writes `research/frozen_v0/` or the v0/v1 journals.
+Most daily runs add nothing, because most open entries close in 2029 or later.
+
+Not scheduled: the v0 `place` and `reconcile` commands (retired; that CLI exits
+2), the v0 weekly digest (retired), and `research.forward_v1`. Whether to run
+v1 or register a new cohort is the owner's pending Stage 3 decision
+([memo](../../docs/STAGE3_DECISION_MEMO_2026-12-31.md)); until then nothing on
+this host places entries.
+
+**The host must reach `api.elections.kalshi.com`.** From the owner's current
+network the provider's DNS returns the provider's own address for that name
+and connections time out, so the appendix cannot run from there. The VPS has
+to sit somewhere Kalshi is reachable and where collecting from it is permitted
+(Kalshi's terms and local rules; the owner's call). Check from the VPS before
+installing cron:
+
+    curl -sS -o /dev/null -w '%{http_code}\n' 'https://api.elections.kalshi.com/trade-api/v2/markets?limit=1'   # expect 200
+
+## Steps
+
+1. Provision a small Ubuntu VPS where the check above returns 200, and install
+   Docker + the compose plugin.
+
+2. Copy both sub-projects. The image build needs the sibling gauntlet package:
+
+       rsync -a --exclude data --exclude .venv --exclude __pycache__ \
+           alphaforge-prediction/ vps:~/alphaforge/alphaforge-prediction/
+       rsync -a --exclude .venv --exclude __pycache__ \
+           alphaforge-gauntlet/ vps:~/alphaforge/alphaforge-gauntlet/
+
+   No journal needs carrying: the frozen v0 record is in git
+   (`research/frozen_v0/`) and is baked into the image. If another host
+   already has a `data/v0_appendix/settlements.jsonl`, copy it to the same
+   path first; the run skips tickers already in it.
+
+3. Build, then dry-run (fetches every open entry, writes nothing):
+
+       cd ~/alphaforge/alphaforge-prediction/deploy
+       docker compose build
+       docker compose run --rm --entrypoint python papertrader -m research.v0_appendix reconcile --dry-run
+
+   Expect `"stopped": null` and `"unchecked": 0`. `"stopped": "unreachable"`
+   or `"rate_limited"` means the host cannot use the API; stop there. A large
+   `"errors"` count with `"stopped": null` (for example a 403 on every ticker)
+   is the same problem and the dead-man does not catch it (see Alerts).
+
+4. One real run through the wrapper, which writes the first log the dead-man reads:
+
+       docker compose run --rm papertrader appendix; echo "exit=$?"
+       tail -30 "$(ls -t ../data/paper/logs/appendix-*.log | head -1)"   # ends "END appendix  exit=0"
+
+5. Configure backup and alerts, then install cron (edit `DEPLOY_DIR` in the
+   file first). Root, because the jobs need docker and log to `/var/log`; if
+   the microstructure collector shares this host, read the crontab header
+   first, because `crontab FILE` replaces the whole table:
+
+       sudo apt install rclone && rclone config      # if BACKUP_DEST is a remote
+       cp deploy/ops.env.example deploy/ops.env      # set BACKUP_DEST + alert channel
+       sudo deploy/backup_journal.sh                 # exits 1 until the first settlement exists
+       python3 deploy/deadman.py --dry-run           # see Alerts
+       sudo crontab deploy/crontab
+       sudo crontab -l     # verify
+
+6. The next day, confirm the scheduled run fired and succeeded:
+
+       tail -30 "$(ls -t ~/alphaforge/alphaforge-prediction/data/paper/logs/appendix-*.log | head -1)"
+
+## Appendix backup
+
+`deploy/backup_journal.sh`, nightly at 23:50 (after the 23:30 appendix run):
+
+    50 23 * * *  $DEPLOY_DIR/backup_journal.sh >> /var/log/alphaforge-journal-backup.log 2>&1
+
+It snapshots complete lines of `data/v0_appendix/settlements.jsonl` (safe
+mid-append), uploads `v0-appendix-YYYY-MM-DD.jsonl` (UTC date) to
+`BACKUP_DEST` with rclone, then reads it back and requires an identical sha256
+and line count, else it exits 1. One dated copy per day, never pruned. Until
+the first settlement is written the file does not exist and the backup exits 1
+("journal missing or empty"). Restore = copy the newest dated file back to
+`data/v0_appendix/settlements.jsonl`. The frozen v0 journal is in git and is
+not backed up here.
+
+## Alerts
+
+`deploy/deadman.py` (stdlib only, host `python3`), every 30 min from
+`deploy/crontab`:
+
+    */30 * * * *  python3 $DEPLOY_DIR/deadman.py >> /var/log/alphaforge-papertrader-deadman.log 2>&1
+
+| Key | Fires when | Default |
+|---|---|---|
+| `appendix` | no `END appendix exit=0` line in `data/paper/logs/appendix-*.log` for `DEADMAN_APPENDIX_HOURS` | 49 h (daily run + one failed run) |
+
+A run that stops because the API is rate-limited or unreachable exits 1 and
+logs `END appendix exit=1`. A run that gives up waiting for the lock logs
+`SKIP appendix` and no END line. Neither counts as a success, so a host that
+loses the API alerts within 49 h. Not caught: a run that reaches the API but
+gets a 4xx for every ticker counts each as a per-ticker error and exits 0;
+check `"errors"` in the first logs. The settlements file itself is not
+watched: it is written only when an entry settles, so long gaps are normal.
+
+Configure in `deploy/ops.env` (copy `ops.env.example`): `ALERT_CHANNEL=telegram`
++ `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID`, or `ALERT_CHANNEL=smtp` +
+`SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_TO`. One
+message when the problem set changes, a reminder every `ALERT_REPEAT_HOURS`
+(24) while it persists, one RECOVERED when it clears (state in
+`deploy/.deadman_state.json`). A failed send exits 2 and is retried next run.
+
+    python3 deploy/deadman.py --dry-run     # print what would be sent; state untouched
+    python3 deploy/deadman.py --self-test   # asserts staleness + de-dup logic
+
+Before step 4 there is no appendix log, so the dead-man reports `appendix`.
+An on-host script cannot report its own host's death: set `HEALTHCHECKS_URL`
+(pinged every run) for an external dead-man.
+
+## v0 settlements-only appendix
+
+The v0 record is frozen (`research/frozen_v0/`, see
+`research/FORWARD_V0_CORRECTION_2026-12-03.md`). Its 571 open entries settle
+into a separate appendix, never into the frozen copy or the v0/v1 journals:
+
+    python -m research.v0_appendix reconcile --dry-run    # fetch + count, writes nothing
+    python -m research.v0_appendix reconcile              # appends to data/v0_appendix/settlements.jsonl
+    python -m research.v0_appendix reconcile --output-root PATH
+
+Run from `alphaforge-prediction/`, or in the container with
+`docker compose run --rm --entrypoint python papertrader -m research.v0_appendix reconcile`.
+It checks the frozen journal against its recorded SHA-256 and the frozen files' bytes before and after, writes
+settlement records only (v0 accounting, `paper_trader.settle_entry`), skips
+tickers already in the appendix, refuses any ticker outside the open v0 set,
+and raises on a nonbinary settlement value. It takes `data/v0_appendix/.lock`
+while it reads and appends. It stops and exits 1 when the client's retries
+are exhausted by a 429, a 5xx or a timeout (`"stopped"` in the output);
+rerunning resumes where it stopped.
+
+Scheduling: `deploy/crontab` runs it daily at 23:30 as
+`docker compose run --rm papertrader appendix`, the wrapper's `appendix`
+command (same lock, log format and exit-code pass-through as the retired v0
+commands; log in `data/paper/logs/appendix-YYYYMMDD.log`). Its dead-man key
+is `appendix` (see Alerts). On 2026-12-31, 16 of the 571 open
+v0 entries had a `close_time` in the past and 528 close in 2029 or later, so
+the appendix needs at most a weekly or monthly run. A daily run is cheap
+(one GET per still-open entry at the client's 4 req/s ceiling) and lets the
+dead-man notice a lost API connection within two days.
+
+## Back out
+
+`crontab -r` stops the appendix run. The appendix is append-only and fsync'd
+and a rerun resumes where it stopped, so a mid-run kill loses at most the
+in-flight fetch. The launchd plists in `scripts/` are the retired v0 agents and
+call the retired commands; do not load them.
+
+## v0 runbook (history; do not follow)
+
+Kept as written for the planned v0 re-host. Its commands call the retired v0
+CLI, which exits 2.
+
 Why: the forward paper run is the substrate's primary path (design §11 — Phase 1
 was underpowered on the free host, so the evidence has to accumulate forward over
 wall-clock). The laptop decommission on 2026-07-27 `bootout`'d all three launchd
@@ -19,7 +183,7 @@ Unlike the microstructure collector this is a **periodic batch job**, not a
 daemon: `place` 3x/day, `reconcile` 1x/day, `digest` weekly. So there is no
 `restart: always` service — host cron drives `docker compose run --rm`.
 
-## Critical pre-check: carry the journal across
+### Critical pre-check: carry the journal across
 
 `alphaforge-prediction/.gitignore` ignores `data/` wholesale, so **a git clone
 brings none of the accumulated record.** `data/paper/journal.jsonl` (**694
@@ -51,7 +215,7 @@ The first VPS reconcile (step 5) rewrites it to 694 placed / 571 open.
 it (up to 30 min) instead of skipping, so a manual run during a scheduled one
 queues behind it rather than overlapping.
 
-## Steps
+### Steps (v0)
 
 1. Provision Ubuntu VPS (Hetzner CX22 class is ample — this is 4 API sweeps/day),
    install Docker + compose plugin.
@@ -99,91 +263,7 @@ queues behind it rather than overlapping.
 
        tail -40 ~/alphaforge/alphaforge-prediction/data/paper/logs/place-$(date +%Y%m%d).log
 
-## Journal backup
-
-`deploy/backup_journal.sh`, nightly at 23:50 (after the 21:00 place and the
-23:30 reconcile):
-
-    50 23 * * *  $DEPLOY_DIR/backup_journal.sh >> /var/log/alphaforge-journal-backup.log 2>&1
-
-It snapshots complete lines only (safe mid-append), uploads
-`journal-YYYY-MM-DD.jsonl` (UTC date) to `BACKUP_DEST` with rclone, then reads
-it back and requires an identical sha256 and line count, else it exits 1. One
-dated copy per day, never pruned (~0.4 MB each). Restore = copy the newest
-dated file back to `data/paper/journal.jsonl` and re-run the count check above.
-
-## Alerts
-
-`deploy/deadman.py` (stdlib only, host `python3`), every 30 min from
-`deploy/crontab`:
-
-    */30 * * * *  python3 $DEPLOY_DIR/deadman.py >> /var/log/alphaforge-papertrader-deadman.log 2>&1
-
-| Key | Fires when | Default |
-|---|---|---|
-| `place` | no `END place exit=0` line in `data/paper/logs/place-*.log` for `DEADMAN_PLACE_HOURS` | 25 h (12 h schedule gap + two failed runs) |
-| `reconcile` | same for `reconcile-*.log`, `DEADMAN_RECONCILE_HOURS` | 49 h |
-| `journal` | `journal.jsonl` unwritten for `DEADMAN_JOURNAL_HOURS` | 168 h |
-
-Why not journal writes alone: `place` appends only when a sweep finds a
-contract it hasn't traded, and `reconcile` only when one settles. From
-2026-06-17 to 2026-07-27 the laptop ran place 3x/day (38 days of logs) but the
-journal was written on 7 days, with a 14-day gap while every job was healthy. A
-journal-only check short enough to cover the 12 h between runs would page
-almost daily. The run logs show whether the jobs work. `journal` is a slower
-signal that accumulation has stalled.
-
-Configure in `deploy/ops.env` (copy `ops.env.example`): `ALERT_CHANNEL=telegram`
-+ `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID`, or `ALERT_CHANNEL=smtp` +
-`SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_TO`. One
-message when the problem set changes, a reminder every `ALERT_REPEAT_HOURS`
-(24) while it persists, one RECOVERED when it clears (state in
-`deploy/.deadman_state.json`). A failed send exits 2 and is retried next run.
-
-    python3 deploy/deadman.py --dry-run     # print what would be sent; state untouched
-    python3 deploy/deadman.py --self-test   # asserts staleness + de-dup logic
-
-Right after cutover the carried-over laptop logs and journal are months old, so
-expect one ALERT. It clears once the step-5 reconcile and the first scheduled
-`place` succeed. An on-host script cannot report its own host's death: set
-`HEALTHCHECKS_URL` (pinged every run) for an external dead-man.
-
-## v0 settlements-only appendix
-
-The v0 record is frozen (`research/frozen_v0/`, see
-`research/FORWARD_V0_CORRECTION_2026-12-03.md`). Its 571 open entries settle
-into a separate appendix, never into the frozen copy or the v0/v1 journals:
-
-    python -m research.v0_appendix reconcile --dry-run    # fetch + count, writes nothing
-    python -m research.v0_appendix reconcile              # appends to data/v0_appendix/settlements.jsonl
-    python -m research.v0_appendix reconcile --output-root PATH
-
-Run from `alphaforge-prediction/`, or in the container with
-`docker compose run --rm --entrypoint python papertrader -m research.v0_appendix reconcile`.
-It checks the frozen journal against its recorded SHA-256 and the frozen files' bytes before and after, writes
-settlement records only (v0 accounting, `paper_trader.settle_entry`), skips
-tickers already in the appendix, refuses any ticker outside the open v0 set,
-and raises on a nonbinary settlement value. It takes `data/v0_appendix/.lock`
-while it reads and appends. It stops and exits 1 when the client's retries
-are exhausted by a 429, a 5xx or a timeout (`"stopped"` in the output);
-rerunning resumes where it stopped.
-
-Scheduling: not scheduled. `deploy/crontab` still drives
-`research.paper_trader place|reconcile` through `scripts/run_paper_trader.sh`;
-that v0 CLI is retired and exits 2 for both, so those entries fail as written,
-and `research.forward_v1` has no cron entry. On 2026-12-31, 16 of the 571 open
-v0 entries had a `close_time` in the past and 528 close in 2029 or later, so
-the appendix needs at most a weekly or monthly run. Scheduling it would need
-its own cron line (the wrapper accepts only `place|reconcile`) and its own
-dead-man key.
-
-## Back out
-
-`crontab -r` stops accumulation; the journal is append-only and fsync'd, so a
-mid-run kill loses at most the in-flight sweep. To return to the laptop, the
-launchd plists are preserved in `ops/launchagents-disabled/`.
-
-## What this does NOT do
+### What this does NOT do
 
 It does not re-open the Phase 1 rule question. The forward run continues under
 `research/forward_rule.json` (`provisional-FLB-v0`), which is a PROVISIONAL rule,

@@ -6,10 +6,10 @@ services:
       dockerfile: alphaforge-prediction/deploy/Dockerfile
     image: alphaforge-papertrader
     # NO `restart:` and no long-running command on purpose. Unlike the
-    # microstructure collector this is a periodic batch job (place 3x/day,
-    # reconcile 1x/day), driven by host cron via `docker compose run --rm`.
+    # microstructure collector this is a periodic batch job (the daily v0
+    # appendix reconcile), driven by host cron via `docker compose run --rm`.
     volumes:
-      # The journal + scorecard live here and are the substrate's actual record.
+      # Run logs, the lock and data/v0_appendix/settlements.jsonl live here.
       - ../data:/srv/alphaforge-prediction/data
     environment:
       # Cadence was authored against the laptop's local time; keep it explicit

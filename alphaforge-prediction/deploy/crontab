@@ -1,25 +1,21 @@
-# AlphaForge substrate #10 — Phase 2 forward paper trader (VPS).
+# AlphaForge substrate #10 — v0 settlements-only appendix (VPS). See DEPLOY.md.
 # Install as root (docker + the /var/log redirects need it; as a normal user
 # the redirect fails and the job never runs), after editing DEPLOY_DIR below:
 #     sudo crontab deploy/crontab
 # `crontab FILE` REPLACES the crontab — if the microstructure collector shares
 # this host, install both files together (see its deploy/crontab header).
 #
-# Mirrors the retired launchd agents exactly:
-#   place     3x/day 09:00, 15:00, 21:00   (com.alphaforge.prediction.papertrader.place)
-#   reconcile 1x/day 23:30                 (...papertrader.reconcile)
-#   digest    Mondays 09:00                (...papertrader.digest)
-#
-# Times are container-local (TZ from ALPHAFORGE_TZ, default Asia/Kolkata), so set
-# the host TZ to match or the sweep times drift relative to the original run.
+# The only scheduled job is the appendix reconcile, daily at 23:30: it settles
+# resolved open v0 entries into data/v0_appendix/settlements.jsonl and places
+# nothing. The retired v0 `place` / `reconcile` / weekly digest lines were
+# removed on 2027-01-01 (that CLI exits 2). v1 and any new cohort are not
+# scheduled: that is the owner's Stage 3 decision.
 
 DEPLOY_DIR=/srv/alphaforge/alphaforge-prediction/deploy
 
-0 9,15,21 * * *  cd $DEPLOY_DIR && docker compose run --rm papertrader place     >> /var/log/alphaforge-place.log 2>&1
-30 23 * * *      cd $DEPLOY_DIR && docker compose run --rm papertrader reconcile >> /var/log/alphaforge-reconcile.log 2>&1
-0 9 * * 1        cd $DEPLOY_DIR && docker compose run --rm --entrypoint python papertrader -m research.weekly_digest >> /var/log/alphaforge-digest.log 2>&1
+30 23 * * *      cd $DEPLOY_DIR && docker compose run --rm papertrader appendix >> /var/log/alphaforge-appendix.log 2>&1
 
-# Off-VPS journal backup, after the day's last place (21:00) and reconcile (23:30).
+# Off-VPS backup of the appendix settlements, after the 23:30 run.
 50 23 * * *      $DEPLOY_DIR/backup_journal.sh >> /var/log/alphaforge-journal-backup.log 2>&1
 # Dead-man alerts (Telegram/SMTP per deploy/ops.env), de-duplicated.
 */30 * * * *     python3 $DEPLOY_DIR/deadman.py >> /var/log/alphaforge-papertrader-deadman.log 2>&1

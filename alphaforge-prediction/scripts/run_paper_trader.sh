@@ -3,20 +3,23 @@
 # run_paper_trader.sh — robust wrapper that runs substrate #10's Phase 2 paper
 # trader (research.paper_trader) FORWARD over wall-clock for launchd.
 #
-# Usage:  run_paper_trader.sh place
-#         run_paper_trader.sh reconcile
+# Usage:  run_paper_trader.sh appendix
+#         run_paper_trader.sh place        (retired v0 CLI: exits 2)
+#         run_paper_trader.sh reconcile    (retired v0 CLI: exits 2)
 #
-# It is a READ-ONLY paper sim: no money, no auth, no orders. It journals intended
-# entries (place) and settles resolved entries + rebuilds the scorecard (reconcile)
-# under data/paper/. The underlying harness is resume-safe and idempotent.
+# It is a READ-ONLY paper sim: no money, no auth, no orders. `appendix` runs
+# `research.v0_appendix reconcile`, which settles resolved open v0 entries into
+# data/v0_appendix/settlements.jsonl and writes nothing else; it exits 1 when it
+# stops early because the API is rate-limited or unreachable. `place` and
+# `reconcile` were the v0 harness (data/paper/), retired 2026-12-03.
 #
 # Behaviour:
 #   - cd to the sub-project root, resolved from this script's own location
 #     (NOT a hardcoded cwd) so launchd's WorkingDirectory cannot misroute it.
 #   - uses the FULL python3.13 path (Homebrew 3.14 has broken pyexpat).
 #   - appends timestamped stdout/stderr to data/paper/logs/<cmd>-YYYYMMDD.log.
-#   - takes ONE lock (see below) shared by place AND reconcile, so the two
-#     never overlap. They used to take separate locks: on 2026-08-13 a place
+#   - takes ONE lock (see below) shared by every command, so no two runs
+#     overlap. They used to take separate locks: on 2026-08-13 a place
 #     appended 7 entries while reconcile was building the scorecard from an
 #     earlier read of the journal, leaving it permanently stale (687 vs 694).
 #     A run that finds the lock held waits for it (PAPER_TRADER_LOCK_WAIT_SECS,
@@ -47,9 +50,9 @@ PYTHON="${PAPER_TRADER_PYTHON:-/Library/Frameworks/Python.framework/Versions/3.1
 # ---------------------------------------------------------------------------
 CMD="${1:-}"
 case "$CMD" in
-  place|reconcile) ;;
+  place|reconcile|appendix) ;;
   *)
-    echo "usage: $(basename "$0") {place|reconcile}" >&2
+    echo "usage: $(basename "$0") {appendix|place|reconcile}" >&2
     exit 2
     ;;
 esac
@@ -61,7 +64,7 @@ mkdir -p "$LOG_DIR"
 LOG_FILE="$LOG_DIR/${CMD}-$(date +%Y%m%d).log"
 
 # ---------------------------------------------------------------------------
-# One lock for BOTH commands: the directory $LOCK_DIR plus a pid file inside it.
+# One lock for ALL commands: the directory $LOCK_DIR plus a pid file inside it.
 # Wait for a held lock; clear it only if its holder is gone and it is >1h old.
 #
 # mkdir alone is NOT a mutex everywhere: uutils mkdir < 0.11, the default
@@ -155,14 +158,17 @@ rc=0
 # These are GLOBAL args (parsed before the subcommand) so they precede "$CMD".
 # `reconcile` ignores source/max-pages (it fetches journalled tickers by ticker),
 # but the rule keeps the scorecard's recorded rule consistent across commands.
-if [ "$CMD" = "place" ]; then
-  EXTRA_FLAGS=(--rule-spec research/forward_rule.json --source events --max-pages 1)
-else
-  EXTRA_FLAGS=(--rule-spec research/forward_rule.json)
-fi
+# `appendix` takes --output-root after its subcommand (research/v0_appendix.py).
+case "$CMD" in
+  place)     HARNESS=(research.paper_trader --output-root data --rule-spec research/forward_rule.json
+                      --source events --max-pages 1 place) ;;
+  reconcile) HARNESS=(research.paper_trader --output-root data --rule-spec research/forward_rule.json
+                      reconcile) ;;
+  appendix)  HARNESS=(research.v0_appendix reconcile --output-root data) ;;
+esac
 
 # Capture both streams into the log; preserve the harness exit code.
-if "$PYTHON" -m research.paper_trader --output-root data "${EXTRA_FLAGS[@]}" "$CMD" >> "$LOG_FILE" 2>&1; then
+if "$PYTHON" -m "${HARNESS[@]}" >> "$LOG_FILE" 2>&1; then
   rc=0
 else
   rc=$?
