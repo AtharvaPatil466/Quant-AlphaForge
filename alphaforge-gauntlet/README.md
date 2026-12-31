@@ -31,6 +31,7 @@ single source of truth, with two kinds of evidence behind it:
 | `multiple_testing.py` | `hansen_spa_test`, `white_reality_check` |
 | `cross_val.py` | `PurgedEmbargoedKFold`, `cross_sectional_ic_cv` |
 | `gates.py` | composable gate constructors + `GauntletReport` (deploy-ready = AND of gates) |
+| `binary.py` | binary-outcome calibration: Brier, log-loss, reliability, `binary_mde`, calibration gates; exact adverse-win nulls (`fair_win_count_probability`, `grouped_zero_win_probability`) and `max_event_share`. Not in `source_hash()` |
 | `version.py` | `source_hash()` for verdict pinning |
 
 ## The DSR-consistency finding
@@ -72,7 +73,7 @@ verdict = {"gauntlet_source_hash": g.source_hash(), **report.to_dict()}
 
 ```bash
 cd alphaforge-gauntlet
-python3.13 -m pytest tests/ -q                    # 31 tests
+python3.13 -m pytest tests/ -q                    # 104 tests
 python3.13 reports/dsr_variant_divergence.py      # writes reports/out/*.{md,json}
 ```
 

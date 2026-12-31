@@ -20,7 +20,8 @@ Sharpe substrates do.
 from __future__ import annotations
 
 import math
-from typing import Sequence
+from collections import Counter
+from typing import Hashable, Iterable, Mapping, Sequence
 
 import numpy as np
 import pandas as pd
@@ -267,6 +268,107 @@ def binary_mde(edge: float, base_rate: float, power: float = 0.8,
            + z_power * math.sqrt(p1 * (1.0 - p1)))
     n = (num * num) / (e * e)
     return int(math.ceil(n))
+
+
+# ─── Exact nulls for adverse-win counts ──────────────────────────────────────
+
+_SIBLING_MODELS = ("exclusive", "nested")
+
+
+def _unit_probabilities(values, label: str) -> np.ndarray:
+    """1-D float array of finite values in [0, 1]; raises ``ValueError``."""
+    p = np.asarray(values, dtype=float)
+    if p.ndim != 1:
+        raise ValueError(f"{label}: probabilities must be one-dimensional")
+    if not (np.all(np.isfinite(p)) and np.all((p >= 0.0) & (p <= 1.0))):
+        raise ValueError(f"{label}: probabilities must be finite and in [0, 1]")
+    return p
+
+
+def fair_win_count_probability(probabilities,
+                               wins: int) -> tuple[float, float]:
+    """Exact ``(P(K = wins), P(K <= wins))`` for independent contracts.
+
+    ``K`` counts wins among independent contracts with win probabilities
+    ``probabilities`` (the Poisson-binomial distribution). Under fair pricing,
+    pass each contract's market-implied probability of the adverse outcome
+    (YES for a faded longshot, NO for a backed favorite); the lower tail is
+    then the one-sided p-value for observing as few adverse wins as ``wins``.
+    The pmf is built by convolving the contracts one at a time, O(n²); an
+    empty sample gives ``(1.0, 1.0)`` at ``wins == 0``.
+
+    Raises ``ValueError`` if a probability is not finite or lies outside
+    [0, 1], or if ``wins`` is not an integer in ``[0, len(probabilities)]``.
+    """
+    p = _unit_probabilities(probabilities, "fair_win_count_probability")
+    if not isinstance(wins, (int, np.integer)) or not 0 <= wins <= p.size:
+        raise ValueError(f"wins must be an integer in [0, {p.size}], got {wins!r}")
+    pmf = np.array([1.0])
+    for q in p:
+        pmf = np.convolve(pmf, [1.0 - q, q])
+    return float(pmf[wins]), min(1.0, float(pmf[: wins + 1].sum()))
+
+
+def grouped_zero_win_probability(groups: Mapping[Hashable, Sequence[float]],
+                                 siblings: str) -> float:
+    """Probability of zero wins for contracts grouped by event.
+
+    ``groups`` maps each event id to the fair win probabilities of its
+    contracts. Events are independent of each other; the joint law of
+    siblings within an event is set by ``siblings``:
+
+    - ``"exclusive"``: at most one sibling can win, so no sibling wins with
+      probability ``1 − Σp``. Result: ``∏_events (1 − Σp)``.
+    - ``"nested"``: sibling outcomes nest, so no sibling wins iff the most
+      likely one does not. Result: ``∏_events (1 − max p)``.
+
+    Per event these are the Fréchet bounds on P(no sibling wins) over every
+    joint law with the given marginals, so with independent events any
+    within-event dependence gives a zero-win probability between the
+    exclusive and nested results; independent siblings,
+    ``fair_win_count_probability(all_p, 0)[0]``, lie between them.
+
+    Raises ``ValueError`` on an unknown ``siblings`` model, an empty mapping,
+    an event with no contracts, a probability that is not finite or lies
+    outside [0, 1], or (exclusive only) an event whose probabilities sum
+    above 1.
+    """
+    if siblings not in _SIBLING_MODELS:
+        raise ValueError(f"siblings must be one of {_SIBLING_MODELS}, got {siblings!r}")
+    if not groups:
+        raise ValueError("groups must contain at least one event")
+    total = 1.0
+    for event, values in groups.items():
+        p = _unit_probabilities(values, f"event {event!r}")
+        if p.size == 0:
+            raise ValueError(f"event {event!r} has no contracts")
+        if siblings == "nested":
+            total *= 1.0 - float(p.max())
+            continue
+        mass = float(p.sum())
+        if mass > 1.0 + _EPS:
+            raise ValueError(
+                f"event {event!r}: probabilities sum to {mass:.6f} > 1, "
+                "impossible for mutually exclusive siblings")
+        total *= max(0.0, 1.0 - mass)
+    return total
+
+
+def max_event_share(event_ids: Iterable[Hashable]) -> tuple[Hashable, float]:
+    """The event contributing the most contracts, and its share of the sample.
+
+    ``event_ids`` holds one event id per contract. Returns ``(event, share)``
+    with ``share = count / number of contracts``; ties go to the event seen
+    first. Compare ``share`` with a cap before treating contracts as
+    independent draws: one contract per event over N events gives 1/N.
+
+    Raises ``ValueError`` on empty input.
+    """
+    counts = Counter(event_ids)
+    if not counts:
+        raise ValueError("event_ids is empty")
+    event, count = counts.most_common(1)[0]
+    return event, count / counts.total()
 
 
 # ─── Calibration-aware gate constructors ─────────────────────────────────────
