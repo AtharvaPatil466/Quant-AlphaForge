@@ -1,5 +1,10 @@
 # Phase 0 Runbook
 
+> **Status as of 2026-12-31.** The alpha study closed NOT RUN on 2026-12-04;
+> Phase 0 was never certified and filing a certification below would not start
+> Phase 1. The collector remains as engineering infrastructure, and this runbook
+> is kept for operating it. [Closure](CLOSURE_2026-12-04.md)
+
 Operational doc for running the live collector 24/7 and certifying Phase 0 complete. Pairs with `research/MICROSTRUCTURE_DESIGN.md` (the design contract) and the sub-project `CLAUDE.md` (architecture + exit criteria).
 
 ---

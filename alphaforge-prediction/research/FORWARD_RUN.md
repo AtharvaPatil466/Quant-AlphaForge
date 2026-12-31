@@ -1,5 +1,13 @@
 # FORWARD_RUN — substrate #10 Phase 2 paper-trader, running forward (macOS / launchd)
 
+> **Status as of 2026-12-31 — superseded; the forward run is not live.** The v0
+> harness ran 2026-06-17 → 2026-07-27 and its record is frozen at 694 entries,
+> 123 settlements and 571 open positions (consistent with FLB, not established).
+> The v0 CLI is retired. The registered v1 cohort is infeasible as registered.
+> This runbook is kept as history.
+> [v0 correction](FORWARD_V0_CORRECTION_2026-12-03.md) ·
+> [v1 feasibility](V1_FEASIBILITY_2026-12-04.md)
+
 This is the operations runbook for accumulating the substrate #10 (Kalshi
 favorite-longshot bias) **forward paper-trade record** on macOS. It schedules
 `research/paper_trader.py` to run periodically over wall-clock so a live,
