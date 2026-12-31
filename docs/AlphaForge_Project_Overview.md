@@ -4,11 +4,14 @@ An End-to-End Quantitative Research and Execution Stack
 
 Point-in-time event-driven backtesting, deflation-aware statistical evaluation, evolutionary multi-agent reinforcement learning, and live paper-trading execution — applied across ten pre-committed substrates spanning US equities, crypto perpetual futures, BTC microstructure, EDGAR-driven post-earnings drift, NSE event-driven flow, CBOE variance-risk-premium harvest, SPY iron-condor options, and Kalshi prediction markets.
 
-**Status (2026-06-19):** Eight substrate evaluations have CLOSED FAILED under the project's pre-committed gauntlet. Substrate #10 (Kalshi favorite-longshot bias) is Phase-1 INCONCLUSIVE (underpowered on free data) and is now accumulating a live forward paper-trade record; substrate #4 (BTC-USDT microstructure) is re-collecting Phase 0 book data after a stale-collector break. The June 2026 work added a canonical, version-pinned evaluation gauntlet (`afgauntlet`) and a power calibration that measures the gauntlet's own minimum detectable effect (MDE@80% ≈ 2.4 annualized Sharpe at 28 trials over 5-year windows) — separating ‘no alpha’ from ‘instrument too blunt’. The methodology has rejected every signal that does not survive honest deflation, including one with statistically significant raw alpha (MV-21 OOS Sharpe +3.06 / +2.43) and one with a clear underlying variance-risk-premium IC of +0.180.
+**Status (2026-12-06):** No substrate has passed its pre-registered gate, and no strategy is deployed. A December 2026 audit corrected the headline results. The MV-21 near-miss (OOS Sharpe +3.06 / +2.43) was a cost-accounting sign error; corrected, it is +0.28 / −0.12. Power calibration shows the equity gate needs a true Sharpe of about 4.0 to pass with 80% probability, so the equity, PEAD and VIX results (#1, #2, #5, #7, #8) are inconclusive rather than evidence of no effect. Crypto carry, India and iron condors (#3, #6, #9) remain CLOSED FAILED. Microstructure (#4) closed without running Phase 1. The Kalshi v0 forward record (#10) is consistent with the favorite-longshot bias but does not establish it, and the registered v1 cohort cannot reach its sample size within a year. Section 21 summarises the audit; where earlier sections conflict with it, Section 21 governs.
 
 - **SUBSTRATES INITIATED** — **10** across 6 asset classes
-- **CLOSED FAILED** — **8** under DSR-deflated gates
-- **OPEN** — **2** #4 recollecting · #10 forward
+- **GATE PASSES** — **0**
+- **INCONCLUSIVE (gate underpowered)** — **5** #1, #2, #5, #7, #8
+- **CLOSED FAILED** — **3** #3, #6, #9
+- **CLOSED, NOT RUN** — **1** #4 microstructure
+- **KALSHI (#10)** — v0 not established · v1 infeasible as registered
 - **TESTS GREEN** — **1,000+** across 11 sub-projects
 - **CROSS-SECTIONAL FACTORS** — **9** 5 JS-parity + 4 Python-only
 - **PIT EVENT LOG** — **837** S&P 500 membership changes
@@ -17,13 +20,13 @@ Point-in-time event-driven backtesting, deflation-aware statistical evaluation, 
 
 ---
 
-**Repository:** *Quant Alpha* · **Generated:** 2026-06-19 · **Build:** `make overview` (pandoc)
+**Repository:** *Quant Alpha* · **Generated:** 2026-12-06 · **Build:** `make overview` (pandoc)
 
 ---
 
 #### Abstract
 
-AlphaForge applies the full systematic-trading lifecycle — data ingestion, factor construction, point-in-time event-driven backtesting, transaction-cost modelling, deflation-aware statistical evaluation, multi-agent reinforcement learning, and live paper-trading execution — to a series of pre-committed substrates of increasing methodological distinctness. Across **ten initiated substrates** (US equities Tier 1 + Tier 2, Binance USDT-M crypto carry, BTC-USDT microstructure, EDGAR XBRL post-earnings drift, NSE event-driven flow, CBOE variance-risk premium, a follow-up VIX-baseline-anchored sizing study, SPY iron-condor options, and Kalshi prediction-market favorite-longshot bias), **eight have CLOSED FAILED** under the same five-to-six gate gauntlet: Deflated Sharpe > 0.95, stationary-bootstrap 95% CI excludes zero, out-of-sample sign agreement, cost-doubling survival, regime-stress stability, and (for premium-harvest substrates) Cornish-Fisher Sharpe > 0.5 with max-drawdown limit per stress period. Substrate #10 is Phase-1 INCONCLUSIVE (underpowered on free data) and is accumulating a live forward paper-trade record; substrate #4 is re-collecting Phase 0 data. The June 2026 work consolidated the per-substrate statistics into one canonical, version-pinned gauntlet (`afgauntlet`, with binary/calibration extensions for prediction markets), added a power calibration that measures the gauntlet's own minimum detectable effect, and reconciled assumed vs realized transaction costs from live fills. The project's contribution is the methodology and infrastructure that produced these honest negative results: a research-grade stack that refuses to deploy capital against signals which do not survive multiple-testing deflation, a runtime no-look-ahead guard in the event-driven engine (`BarHistory` raises if queried past `as_of`; the substrate studies run their own panel backtests, not that engine), per-fill cash-accounted commission and slippage, and a kill-switch-driven live execution loop currently halted by configuration.
+AlphaForge applies the full systematic-trading lifecycle — data ingestion, factor construction, point-in-time event-driven backtesting, transaction-cost modelling, deflation-aware statistical evaluation, multi-agent reinforcement learning, and live paper-trading execution — to a series of pre-committed substrates of increasing methodological distinctness. Across **ten initiated substrates** (US equities Tier 1 + Tier 2, Binance USDT-M crypto carry, BTC-USDT microstructure, EDGAR XBRL post-earnings drift, NSE event-driven flow, CBOE variance-risk premium, a follow-up VIX-baseline-anchored sizing study, SPY iron-condor options, and Kalshi prediction-market favorite-longshot bias), **none has passed** the same five-to-six gate gauntlet: Deflated Sharpe > 0.95, stationary-bootstrap 95% CI excludes zero, out-of-sample sign agreement, cost-doubling survival, regime-stress stability, and (for premium-harvest substrates) Cornish-Fisher Sharpe > 0.5 with max-drawdown limit per stress period. After the December 2026 audit, five are inconclusive because the gate could not detect realistic effect sizes at their sample lengths (#1, #2, #5, #7, #8), three are CLOSED FAILED (#3, #6, #9), microstructure (#4) closed before Phase 1 ran, and the Kalshi forward record (#10) is consistent with the favorite-longshot bias but does not establish it. The June 2026 work consolidated the per-substrate statistics into one canonical, version-pinned gauntlet (`afgauntlet`, with binary/calibration extensions for prediction markets), added a power calibration that measures the gauntlet's own minimum detectable effect, and reconciled assumed vs realized transaction costs from live fills. The project's contribution is the methodology and infrastructure that produced these results, including the audit that corrected them: a research-grade stack that refuses to deploy capital against signals which do not survive multiple-testing deflation, a runtime no-look-ahead guard in the event-driven engine (`BarHistory` raises if queried past `as_of`; the substrate studies run their own panel backtests, not that engine), per-fill cash-accounted commission and slippage, and a kill-switch-driven live execution loop currently halted by configuration.
 
 ## Contents
 
@@ -38,46 +41,49 @@ AlphaForge applies the full systematic-trading lifecycle — data ingestion, fac
 | 7 | MARL Framework — Neuroevolution + PPO + MAML |
 | 8 | Live Execution — Daily Loop, Risk, and Kill Switch |
 | 9 | JavaScript Frontend — Parity-Tested Terminal UI |
-| 10 | Substrate #1–2 — US Equity Tier 1 and Tier 2 (CLOSED FAILED) |
+| 10 | Substrate #1–2 — US Equity Tier 1 and Tier 2 (INCONCLUSIVE) |
 | 11 | Substrate #3 — Crypto USDT-M Carry (CLOSED FAILED) |
-| 12 | Substrate #4 — BTC-USDT Microstructure (IN FLIGHT) |
-| 13 | Substrate #5 — PEAD via EDGAR XBRL (CLOSED FAILED) |
+| 12 | Substrate #4 — BTC-USDT Microstructure (CLOSED, NOT RUN) |
+| 13 | Substrate #5 — PEAD via EDGAR XBRL (INCONCLUSIVE) |
 | 14 | Substrate #6 — NSE Event-Driven + Flow (CLOSED FAILED) |
-| 15 | Substrate #7 — CBOE Variance-Risk Premium (CLOSED FAILED) |
-| 16 | Substrate #8 — VIX-Baseline-Anchored Sizing (CLOSED FAILED) |
+| 15 | Substrate #7 — CBOE Variance-Risk Premium (INCONCLUSIVE) |
+| 16 | Substrate #8 — VIX-Baseline-Anchored Sizing (INCONCLUSIVE) |
 | 17 | Failure-Mode Taxonomy — What the Verdicts Mean Together |
 | 18 | Engineering Highlights — Tests, Parity, CI, Reproducibility |
 | 19 | Honest Limitations and Process Disclosures |
 | 20 | June 2026 Update — Substrates #9–#10, Gauntlet + MDE |
-| 21 | Forward Path — The Strategy-Class Decision Window |
+| 21 | December 2026 Audit — Corrections and Current Status |
+| 22 | Forward Path — The Strategy-Class Decision Window |
 
 ## 1. Executive Summary
 
-**Headline.** AlphaForge is a working end-to-end systematic-trading research stack — not a single strategy. It has been used to evaluate ten pre-committed substrates against the same rigorous gauntlet; eight have CLOSED FAILED, substrate #10 (Kalshi favorite-longshot bias) is Phase-1 inconclusive and accumulating a live forward record, and substrate #4 (microstructure) is re-collecting Phase 0 book data. The infrastructure has detected and rejected signals that would pass naive statistical bars: the closest near-miss (a Markowitz overlay on nine factor return streams) produced alpha-residual OOS Sharpe **+3.06 / +2.43** with HC0 t-statistics 4.33 / 3.43 and FF5+UMD R² 16% / 8% — statistically significant under any conventional bar, but failing the Deflated Sharpe hurdle (0.92 / 0.70 vs 0.95) once honestly penalised against the 24-trial search space.
+**Headline.** AlphaForge is a working end-to-end systematic-trading research stack — not a single strategy. It has been used to evaluate ten pre-committed substrates against the same gauntlet, and none has passed. The closest published result, a Markowitz overlay on nine factor return streams (MV-21) reported at alpha-residual OOS Sharpe +3.06 / +2.43, did not hold up: the December 2026 audit found that shorting a net-of-cost factor sleeve turned trading costs into income. With costs charged on net stock trades and corrected point-in-time eligibility, the same strategy gives **+0.28 / −0.12**. Power calibration then showed that the equity gate needs a true Sharpe of about 4.0 to pass 80% of the time, so its failures cannot distinguish a modest effect from none.
 
 **What the project does.** Eight things, all working: (1) constructs a true point-in-time S&P 500 membership graph from Wikipedia revisions + EDGAR CIK enrichment, 837 events across 2010–2026; (2) loads aligned OHLCV from a local Parquet store, 16 years of daily history for 655 of 881 ever-member tickers; (3) computes nine cross-sectional alpha factors, four pre-committed linear combinations, and a Markowitz mean-variance overlay; (4) provides an event-driven backtest engine with runtime guards for no-look-ahead (`BarHistory` raises past `as_of`), next-bar fills (`ExecutionHandler` rejects same-bar fills), and per-fill cash-accounted costs — used by the real-data API, not by the substrate studies, which run their own panel backtests; (5) applies the statistical gauntlet (DSR, stationary-bootstrap confidence intervals and sign agreement across both out-of-sample windows on FF5+UMD post-portfolio alpha) to every variant; (6) trains a multi-agent RL ensemble (NSGA-II + PPO + FOMAML + HMM regime bandit) on the same substrate and audits it against the same gauntlet; (7) operates a daily live-trading loop against Alpaca paper with a six-trigger kill-switch and three-stage unwind ladder; and (8) extends every layer to four further substrates (crypto, microstructure, PEAD, India, VIX) each with their own SHA-256-anchored pre-commit contract.
 
-**What the project demonstrates.** That a methodologically honest research process can produce credible *negative* verdicts at scale, and that the absence of surviving signals is itself a scientifically informative outcome. Across ten substrates, six asset classes, and two strategy classes (predictive cross-sectional alpha and structural premium harvest), no construction within the tested parameter space — using free public data, parametric retail-grade cost models, and DSR deflation against pre-committed trial counts — produces a deployable signal. The methodology did its job; the data and constraint set did theirs.
+**What the project demonstrates.** That pre-registered gates, deflation and a later audit can be applied consistently across ten substrates, six asset classes and two strategy classes (predictive cross-sectional alpha and structural premium harvest). No construction within the tested parameter space — using free public data, parametric retail-grade cost models and DSR deflation against pre-committed trial counts — passed. For five substrates the gate's detection floor sits above realistic effect sizes, so those failures show the effect was not detectable with this design, not that it is absent.
 
 #### At-a-Glance Substrate Ledger
 
 | # | Substrate | Asset class | Strategy class | Outcome | Date |
 |---|---|---|---|---|---|
-| 1 | Equity Tier 1 | US large-cap | X-section factor | CLOSED FAILED | 2026-05-02 |
-| 2 | Equity Tier 2 | US large-cap | Lower-turnover X | CLOSED FAILED | 2026-05-02 |
+| 1 | Equity Tier 1 | US large-cap | X-section factor | INCONCLUSIVE | 2026-12-03 |
+| 2 | Equity Tier 2 | US large-cap | Lower-turnover X | INCONCLUSIVE | 2026-12-03 |
 | 3 | Crypto USDT-M Carry | Crypto perp | X-section funding | CLOSED FAILED | 2026-05-15 |
-| 4 | BTC-USDT Microstructure | Crypto spot L2 | Order-flow | PHASE 0 (recollect) | in flight |
-| 5 | PEAD via EDGAR XBRL | US large-cap | Event-driven | CLOSED FAILED | 2026-05-17 |
+| 4 | BTC-USDT Microstructure | Crypto spot L2 | Order-flow | CLOSED, NOT RUN | 2026-12-04 |
+| 5 | PEAD via EDGAR XBRL | US large-cap | Event-driven | INCONCLUSIVE | 2026-12-03 |
 | 6 | NSE Event-Driven + Flow | Indian equity | Flow / delivery % | CLOSED FAILED | 2026-05-20 |
-| 7 | CBOE VIX/VRP harvest | US vol | Premium harvest | CLOSED FAILED | 2026-05-21 |
-| 8 | VIX-baseline-anchored sizing | US vol | Premium harvest | CLOSED FAILED | 2026-05-21 |
+| 7 | CBOE VIX/VRP harvest | US vol | Premium harvest | INCONCLUSIVE | 2026-12-03 |
+| 8 | VIX-baseline-anchored sizing | US vol | Premium harvest | INCONCLUSIVE | 2026-12-03 |
 | 9 | SPY Iron-Condor Options | US options | Premium harvest | CLOSED FAILED | 2026-05-26 |
-| 10 | Kalshi Favorite-Longshot | Prediction mkt | Calibration / FLB | PH1 INCONCL. | 2026-06-17 |
+| 10 | Kalshi Favorite-Longshot | Prediction mkt | Calibration / FLB | v0 NOT ESTABLISHED · v1 INFEASIBLE | 2026-12-04 |
+
+INCONCLUSIVE means the gate failed but its minimum detectable Sharpe is above realistic effects for that design (Section 21). The README's "Current status" section holds the same ledger with links to each record.
 
 #### Platform Metrics
 
 - **11 sub-projects.** JS frontend, `alphaforge-python`, `-marl`, `-execution`, `-crypto`, `-microstructure`, `-pead`, `-india`, `-vix`, `-options`, `-prediction`, plus the shared `alphaforge-gauntlet` evaluation package. Each has its own test suite and SHA-256-anchored design contract.
-- **1,000+ tests green.** incl. 531 `alphaforge-python`, 237 `-vix`, 371 `-india`, 157 `-prediction`, 86 `alphaforge-gauntlet`, plus -marl / -execution / -crypto / -pead / -microstructure / -options suites.
+- **1,000+ tests green.** incl. 541 `alphaforge-python`, 237 `-vix`, 371 `-india`, 163 `-prediction`, 87 `alphaforge-gauntlet`, plus -marl / -execution / -crypto / -pead / -microstructure / -options suites.
 - **837 PIT membership events.** 407 REMOVE + 352 ADD + 78 RENAME, built from 2,811 Wikipedia revisions + EDGAR CIK enrichment, validated to 0.9895 monthly correlation against `^SP500EW`.
 - **16 years of equity OHLCV** in `data/quarantine/market/`, 655 of 881 PIT ever-members on disk; 5 years of Binance USDT-M funding + OHLCV; 7.76M NSE bhavcopy rows (2004–2026, 5,527 dates) with 100% delivery-percentage coverage on Nifty-500 ever-members.
 - **Architectural no-look-ahead enforcement.** `BarHistory` raises if asked for any row past its `as_of`; `ExecutionHandler` rejects fills whose timestamp is not strictly later than the originating order. These are runtime checks in that one engine, not type-level guarantees, and the substrate results did not run through it — the factor and substrate studies use their own panel backtests (`alphaforge-python/backtest/ENGINE_CONSOLIDATION_DESIGN.md` §1).
@@ -85,7 +91,7 @@ AlphaForge applies the full systematic-trading lifecycle — data ingestion, fac
 
 ## 2. Project Architecture — Eleven Components
 
-AlphaForge is organised as eleven loosely-coupled sub-projects plus the shared `alphaforge-gauntlet` evaluation package. The equity factor / RL / execution surfaces are frozen; eight substrate sub-projects are CLOSED FAILED audit trails; `-prediction` (#10) is accumulating a live forward paper-trade record and `-microstructure` (#4) is re-collecting Phase 0 book data. The JS frontend remains parity-tested and connected to the Python data layer.
+AlphaForge is organised as eleven loosely-coupled sub-projects plus the shared `alphaforge-gauntlet` evaluation package. The equity factor / RL / execution surfaces are frozen. Every substrate sub-project is now a closed audit trail: no gate has passed, microstructure (#4) closed before Phase 1, the Kalshi v0 journal (#10) is frozen at 123 settlements, and the registered v1 cohort is infeasible as registered. The JS frontend remains parity-tested and connected to the Python data layer.
 
 | Component | Status | Role |
 |---|---|---|
@@ -94,10 +100,13 @@ AlphaForge is organised as eleven loosely-coupled sub-projects plus the shared `
 | alphaforge-marl | FROZEN | Neuroevolution + PPO + FOMAML population, HMM regime bandit, walk-forward validator. |
 | alphaforge-execution | HALTED | Daily Alpaca paper-trading loop; `.halt` engaged; six-trigger kill-switch enforces unwind. |
 | alphaforge-crypto | CLOSED | Binance USDT-M carry research (CLOSED FAILED 2026-05-15); basis-study stub not auto-activated. |
-| alphaforge-microstructure | ACTIVE | Phase 0: BTC-USDT L2 + tape book-data accumulation; Phase 1–3 contracts pre-committed. |
+| alphaforge-microstructure | CLOSED, NOT RUN | BTC-USDT L2 + tape collector, kept as engineering infrastructure; alpha study closed 2026-12-04 before Phase 1. |
 | alphaforge-pead | CLOSED | EDGAR XBRL post-earnings drift on PIT equity substrate; 0/10 trials cleared (2026-05-17). |
 | alphaforge-india | CLOSED | NSE bhavcopy + delivery-% + F&O expiry; 0/18 trials cleared, universal OOS sign inversion (2026-05-20). |
 | alphaforge-vix | CLOSED | CBOE VIX/term-structure + SPY realized vol + ETPs; 0/28 in both substrates #7 and #8 (2026-05-21). |
+| alphaforge-options | CLOSED | SPY iron condors via Black-Scholes reconstruction; failed Phase 1 Test 1 (2026-05-26). |
+| alphaforge-prediction | v0 FROZEN · v1 REGISTERED | Kalshi FLB stack; v0 journal frozen at 123 settlements; v1 infeasible as registered (2026-12-04). |
+| alphaforge-gauntlet | MAINTAINED | Canonical statistics package (DSR, bootstrap, SPA, binary calibration) and power calibration. |
 
 #### Inter-component contracts
 
@@ -137,7 +146,7 @@ The `data/market/pit/` module rebuilds membership history end-to-end from public
 | Equity (#1–2 + PEAD) | yfinance | `data/quarantine/market/<TICKER>/<YEAR>.parquet` | Per-ticker per-year Parquet, 655 tickers. |
 | Wikipedia | Wikipedia revisions API | `data/market/pit/_event_log.parquet` | Append-only event log + sessioned audits. |
 | Crypto carry | Binance public REST | `alphaforge-crypto/data/binance/` | Funding + 1m + 1d OHLCV for top-25 perps. |
-| Microstructure | Binance WS + REST | `alphaforge-microstructure/data/` | 100 ms book snapshots + per-trade tape (accumulating). |
+| Microstructure | Binance WS + REST | `alphaforge-microstructure/data/` | 100 ms book snapshots + per-trade tape (collection stopped; study closed 2026-12-04). |
 | PEAD | SEC EDGAR Company Facts | `alphaforge-pead/data/edgar/` | XBRL fact tables joined to PIT equity panel. |
 | India | NSE archives | `alphaforge-india/data/` | 7.76M bhavcopy rows + MTO delivery + F&O expiry. |
 | VIX/VRP | CBOE + Stooq + yfinance | `alphaforge-vix/data/` | VIX, VIX9D, VIX3M, VIX6M, SPY OHLCV, SVXY/VXX. |
@@ -169,7 +178,7 @@ Each factor implements `BaseFactor.compute()` (enhanced) and `compute_js()` (bit
 - **EWE.** Equal-weight ensemble of nine standardised factor scores.
 - **ICW.** IC-weighted ensemble, weights estimated on an expanding IS window with strict no-look-ahead.
 - **ICW-flip.** Sign-flipped ICW variant to demonstrate the directional dependence of the gauntlet result.
-- **MV.** Markowitz mean-variance overlay implemented in `optimizer/` using SciPy SLSQP, Ledoit-Wolf covariance shrinkage, and factor-score-blended expected returns. Modes: long-only, long-short, market-neutral. *MV-21 was the closest near-miss in Tier 1 — alpha-residual OOS Sharpe +3.06 / +2.43, killed by DSR deflation (0.92 / 0.70 vs 0.95).*
+- **MV.** Markowitz mean-variance overlay implemented in `optimizer/` using SciPy SLSQP, Ledoit-Wolf covariance shrinkage, and factor-score-blended expected returns. Modes: long-only, long-short, market-neutral. *MV-21 was published as the closest Tier 1 near-miss (alpha-residual OOS Sharpe +3.06 / +2.43). That figure came from a cost-accounting sign error; the corrected value is +0.28 / −0.12 (Section 21).*
 
 #### Event-driven backtest engine
 
@@ -212,7 +221,7 @@ The same statistical hygiene kernel is applied to every substrate before any ver
 
 Every substrate writes a design contract before any data is examined and before any signal code is run. The contract specifies: the substrate window, the IS/OOS split, the embargo, the trial set (enumerated with parameter values), the gate thresholds, the cost model, the decision matrix for each outcome, and the hard rules for what is and is not permitted post-execution. The runner computes the contract's SHA-256 and refuses to execute if the anchor does not match.
 
-**Override audit.** The pre-committed §7 reset cooldown has been explicitly overridden four times — for crypto, PEAD, India, and VIX-as-constraint-shift. **All four overrides have closed FAILED.** The override discipline itself is now an audit-able fact of the project.
+**Override audit.** The pre-committed §7 reset cooldown has been explicitly overridden four times — for crypto, PEAD, India, and VIX-as-constraint-shift. **None of the four produced a gate pass.** The override discipline itself is now an audit-able fact of the project.
 
 ## 6. Transaction-Cost Modelling — Honest Frictions
 
@@ -329,7 +338,9 @@ The frontend is a vanilla-JS single-page application loaded via `<script>` tags 
 
 **Defensive numerics.** The same primitive set used in Python (`safeDiv`, `sanitizeNumber`, `clamp`, `validateSeries`) is mirrored in the JS layer; NaN / Inf cannot propagate through the factor pipeline in either runtime.
 
-## 10. Substrate #1–2 — US Equity Tier 1 and Tier 2 (CLOSED FAILED)
+## 10. Substrate #1–2 — US Equity Tier 1 and Tier 2 (INCONCLUSIVE)
+
+**Dated correction · 2026-12-03.** The May verdicts below are kept as issued. Their MV figures came from a backtest that earned costs when it shorted a net factor sleeve. With costs charged on net stock trades and corrected point-in-time eligibility, MV-21 gives +0.28 / −0.12, MV-63 −0.47 / +0.67 and MV-126 +0.22 / −0.14. The corrected gates admit 0/9 factors, 0/4 combinations and 0/8 slower variants. The equity gate's 80%-power detection floor is a true Sharpe of 4.04 (4.63 with the historical trial dispersion), and none of six published Ken French premia passed it, so both tiers are inconclusive. Sources: `PHASE6_WRITEUP.md`, `TIER2_VERDICT.md`, `MV_ACCOUNTING_ADDENDUM_2026-12-03.md`.
 
 #### Tier 1 — nine factors, four combinations, full PIT
 
@@ -337,7 +348,7 @@ Substrate window: 2,514 trading days (2016-01-04 through 2025-12-31) on the PIT 
 
 **Trial set.** Nine single factors + four combinations (EWE, ICW, MV, ICW-flip) = 24 strategy-trials, deflated against this count under DSR.
 
-**Verdict.** 0 of 9 single factors and 0 of 4 combinations cleared. The closest result was MV with alpha-residual OOS Sharpe **+3.06 / +2.43**, alpha t-stats 4.33 / 3.43 (HC0), FF5+UMD R² 16% / 8%, bootstrap p_positive = 1.0 in both windows. Failed only on DSR (0.92 / 0.70 vs the pre-committed 0.95).
+**Verdict (May 2026, superseded).** 0 of 9 single factors and 0 of 4 combinations cleared. The closest result was MV with alpha-residual OOS Sharpe **+3.06 / +2.43**, alpha t-stats 4.33 / 3.43 (HC0), FF5+UMD R² 16% / 8%, bootstrap p_positive = 1.0 in both windows. Failed only on DSR (0.92 / 0.70 vs the pre-committed 0.95).
 
 > "Real signal eaten by costs and multiple-testing" — row 2 of the failure-path matrix, committed as the diagnostic in `PHASE6_WRITEUP.md` §4.
 
@@ -347,7 +358,7 @@ Tier 2 was a pre-committed test of the row-2 hypothesis: if costs and multiple-t
 
 **Trial set.** 8 strategies: MV-63, MV-126, MV-63-volcap, MV-126-volcap, MV-63-shrunk, MV-126-shrunk, MV-63-ext, MV-126-ext.
 
-**Verdict.** 0 strategies cleared, 0 near-misses. **Lower turnover destroyed the alpha rather than preserving it.** MV-21's OOS-A alpha-residual Sharpe of +3.06 collapsed to +0.79 at 63-day rebalance and +0.95 at 126-day rebalance — the opposite of what the row-2 hypothesis predicted. The revised reading is that MV-21 is a 21-day-specific residualised mean-reversion artefact (Da-Liu-Schaumburg 2014), not a robust cross-sectional anomaly. Full writeup: `TIER2_VERDICT.md`.
+**Verdict (May 2026, superseded).** 0 strategies cleared, 0 near-misses. **Lower turnover destroyed the alpha rather than preserving it.** MV-21's OOS-A alpha-residual Sharpe of +3.06 collapsed to +0.79 at 63-day rebalance and +0.95 at 126-day rebalance — the opposite of what the row-2 hypothesis predicted. The revised reading is that MV-21 is a 21-day-specific residualised mean-reversion artefact (Da-Liu-Schaumburg 2014), not a robust cross-sectional anomaly. Full writeup: `TIER2_VERDICT.md`.
 
 #### Methodology footnote — the residualisation bug
 
@@ -371,9 +382,9 @@ After the §7 reset cooldown was overridden on 2026-05-15, the carry study was s
 
 > "The math worked. The cost economics were correctly diagnosed in advance. The strategy had real edge but not enough margin over the deflation penalty." — `CARRY_STUDY_VERDICT.md`
 
-## 12. Substrate #4 — BTC-USDT Microstructure (IN FLIGHT)
+## 12. Substrate #4 — BTC-USDT Microstructure (CLOSED, NOT RUN)
 
-Substrate #4 is the active research surface. Phase 0 began on 2026-05-17: a live Binance public-WebSocket collector accumulates 100 ms book snapshots and the per-trade tape for BTC-USDT to local disk. The earliest Phase 1 execution date is 2026-06-17 (≥30 days of book data required; 90 days preferred).
+**Closed 2026-12-04 without running Phase 1.** This is not a FAILED verdict. Phase 0 began on 2026-05-17 with a live Binance public-WebSocket collector recording 100 ms book snapshots and the per-trade tape for BTC-USDT. The project never certified the 30 continuous days of coverage the screen requires; the June audit found an 81.8% gap fraction. A retail client on the public feed also competes with colocated market makers for short-lived moves, and the original best-horizon screen had a 58.93% family-wise false-pass rate under design coverage. The collector stays in the repository as engineering infrastructure. The design below is the record of what was pre-committed. Closure note: `alphaforge-microstructure/research/CLOSURE_2026-12-04.md`.
 
 #### Phase 0 exit gates (must all be green)
 
@@ -401,7 +412,7 @@ Substrate #4 is the active research surface. Phase 0 began on 2026-05-17: a live
 
 A signal that passes G1+G2+G3 is reported as a Phase 1 SURVIVOR and proceeds to Phase 2 (strategy design, inventory risk, execution costs, adverse selection). Phase 2 + Phase 3 contracts are also pre-committed: `PHASE2_DESIGN.md`, `PHASE3_DESIGN.md`.
 
-## 13. Substrate #5 — PEAD via EDGAR XBRL (CLOSED FAILED)
+## 13. Substrate #5 — PEAD via EDGAR XBRL (INCONCLUSIVE)
 
 Post-Earnings Announcement Drift implemented via SEC EDGAR Company Facts XBRL on the existing PIT equity substrate. Phase 0 produced 614 eligible firms and ~26,908 firm-quarter announcements over 2012-2026, certified in `PEAD_PHASE0_CERTIFIED.md` (SHA-256 `a91e2a07ee...b9f9ae8`).
 
@@ -417,6 +428,8 @@ Post-Earnings Announcement Drift implemented via SEC EDGAR Company Facts XBRL on
 
 **Verdict.** 0 of 10 trials cleared. "Real but weak": **OOS IC is uniformly positive across all 10 trials in both OOS windows (0.034 to 0.059)**, peak horizon at K=63–84 aligned with the literature (Livnat-Mendenhall 2006), sign agreement 8 of 10 — but no trial cleared DSR > 0.95 (closest: K=84 quintile, 0.75 / 0.60). The OOS-B window (2.4 years) is too short to tighten the bootstrap CI to a deflation-survivable level.
 
+**December 2026 reading.** For this 10-trial design with short OOS halves, the 80%-power detection floor is a true Sharpe above 3.5. The result is inconclusive, not evidence that the drift is absent.
+
 ## 14. Substrate #6 — NSE Event-Driven + Flow (CLOSED FAILED)
 
 The first substrate deliberately chosen to break the cross-sectional-rank failure mode common to substrates 1–5: NSE bhavcopy + monthly trading-to-delivery (MTO) delivery percentages + F&O expiry events on Indian large-caps. Phase 0 CERTIFIED 2026-05-20 with **7.76M EQ rows over 5,527 dates (2004-04 → 2026-05-19), 100% delivery-percentage coverage on Nifty-500 ever-members**.
@@ -429,7 +442,7 @@ The first substrate deliberately chosen to break the cross-sectional-rank failur
 
 Phase 1 IS evidence remained legitimate (IC 0.034–0.062, all 22 trials survived G1 signed-positive). The collapse occurred exclusively in OOS, exactly the pattern the gauntlet is designed to catch.
 
-## 15. Substrate #7 — CBOE Variance-Risk Premium (CLOSED FAILED)
+## 15. Substrate #7 — CBOE Variance-Risk Premium (INCONCLUSIVE)
 
 **The first deliberate constraint shift of the project.** Substrates 1–6 all shared one structural assumption: alpha comes from prediction. VIX breaks that assumption. The variance-risk premium does not predict; it harvests a structural premium that exists because portfolio managers systematically overpay for insurance (Bondarenko 2004, Carr-Wu 2009). The edge is not better forecasting — it is *being the insurance writer*.
 
@@ -458,7 +471,9 @@ Trial set: 28 (trial × hedge-variant) combos = 18 VRP trials + 4 mean-reversion
 
 > Phase 1 evidence that the VRP premium has positive IC remains valid. Phase 3 evidence that the pre-committed §9.1-sized retail implementation can't extract enough of it to clear DSR/bootstrap/CF gates after deflation against 28 trials is also valid. **Not contradictory.**
 
-## 16. Substrate #8 — VIX-Baseline-Anchored Sizing (CLOSED FAILED)
+**December 2026 reading.** The 28-trial, 5-year design detects a true Sharpe of 2.40 with 80% power. Observed OOS Sharpes (−0.77 to +0.55) are far below that, so #7 and #8 are inconclusive for modest premia. The June description of this result as a "real null" is withdrawn.
+
+## 16. Substrate #8 — VIX-Baseline-Anchored Sizing (INCONCLUSIVE)
 
 Substrate #8 was spun up the same day substrate #7 closed, under a fresh SHA-anchored design contract (`SUBSTRATE8_DESIGN.md` SHA `2194b7b2...`). It tested one hypothesis: *if §9.1 sizing is changed so the strategy has measurable dollar exposure, does it clear the same gauntlet against the same 28-trial DSR denominator?* Everything else inherited from substrate #7.
 
@@ -469,6 +484,8 @@ Substrate #8 was spun up the same day substrate #7 closed, under a fresh SHA-anc
 > "Two substrates closed in one calendar day from one design — that's a methodology stress test. Phase 1 PASS + Phase 3 FAIL on #7 → §17.8 diagnosis → substrate #8 PRE-COMMIT → substrate #8 also FAILS, and reveals the diagnosis was partly wrong. The methodology surfaced its own error in the substrate-#7 §17.8 reasoning." — `SUBSTRATE8_VERDICT.md`
 
 ## 17. Failure-Mode Taxonomy — What the Verdicts Mean Together
+
+**Superseded in part (2026-12-03).** Mode A's equity example rested on the MV-21 accounting error. The power calibration also shows that for #1, #2, #5, #7 and #8 the gate could not separate "real signal eaten by deflation" from "no signal". Mode C (#6) and Mode E (#9) are unaffected. The table below is kept as the May–June classification.
 
 Across eight substrates the gauntlet has classified four distinct failure modes. The taxonomy below is the analytic deliverable of the multi-substrate programme.
 
@@ -483,7 +500,7 @@ Across eight substrates the gauntlet has classified four distinct failure modes.
 
 **The asymmetry between "publishable" and "deployable".** Bondarenko 2004 and Carr-Wu 2009 documented the variance risk premium with strategies producing reported Sharpes of 1.0–1.5 *before* multiple-testing deflation. After DSR-28 deflation, those reported Sharpes would also fail the gate. The gauntlet correctly identifies that *publishable* alpha and *deployable* alpha are not the same thing.
 
-**What is pre-arbitraged at this constraint set:** any signal whose OOS Sharpe is below ~1.5–2.0 against 28-trial deflation. That is the empirical bound discovered by the programme. Any future substrate that produces sub-1.5 Sharpe under the same constraints will fail in the same way.
+**Detection floor at this constraint set:** the gate detects a true Sharpe of 2.40 with 80% power at 28 trials over 5-year windows, and about 4.0 for the equity design. A real effect below those levels will usually fail, so a failure there is not evidence of absence. Any future substrate under the same constraints inherits the same floor.
 
 ## 18. Engineering Highlights — Tests, Parity, CI, Reproducibility
 
@@ -503,14 +520,18 @@ The framework's methodology is sound; the items below describe specific gaps, ch
 - **Residualisation-wiring bug (process failure, fixed 2026-05-02).** `prepare_analysis_returns()` returned raw returns regardless of the residualise flag for an unknown period; the post-hoc `compute_portfolio_alpha` layer existed but was not wired into the main gauntlet. JSON metadata claimed `analysis_returns_mode: residualized` while the computation was on raw returns. Caught during Tier 2; fixed in <50 lines; gauntlet re-run; verdict held but documented diagnostic shifted. An audited institutional pipeline would have caught this via code review or independent reimplementation.
 - **Phase 3 FF5 replica gate was soft-passed.** 3 of 6 reference factors (SMB, RMW, CMA) failed the >0.85 correlation threshold against Kenneth French's published series on the 476-ticker substrate (structural — French builds on full CRSP). Decision: use French's published series for residualisation rather than the local replica, sidestepping the failed sub-gate. Documented, but a partial compromise.
 - **Tier 2 design contained two no-op variants.** Vol-cap variants are mathematical no-ops because Sharpe and DSR are scale-invariant. Extended-history variants did not actually use extended training data given panel start = 2016. Trial set effectively reduced from 8 to 4 unique strategies. Verdict held under both interpretations.
-- **Cost model under-estimates real spreads.** Parametric 2 bp half-spread vs Corwin-Schultz median 7–8 bp across all windows. Direction of effect: makes the row-2 hypothesis look MORE viable than reality, strengthening the verdict, not weakening it.
+- **Spread assumption is unverified.** The gate uses a parametric 2 bp half-spread. The Corwin-Schultz medians of 7–8 bp come from positive estimates only; with all valid windows and the estimator's zero floor, the median is zero. Neither is an observed spread.
 - **25% data gap on the PIT universe.** 226 of 881 ever-member tickers have no yfinance OHLCV (delisted / restructured). Documented in every metric. CRSP-grade data would close the gap but was out of budget.
 - **No live-vs-backtest tracking number.** 7 lifetime fills before the .halt; not enough for KS-test or cumulative-drag analysis. The infrastructure exists; the data does not.
 - **No per-name borrow-cost differentiation.** Borrow-cost table supports HTB overrides; currently populated with general-collateral defaults. Material understatement for any non-mega-cap short leg.
 - **Trial count is conservative for MARL.** The MARL DSR deflates against 100 generation-level trials; the true search space (architecture, curriculum, reward shaping, selection rule) is larger. Published OOS DSR is an optimistic *upper* bound on credibility.
 - **VIX §7 residualisation incomplete.** Only SPY + ΔVIX are wired into the OLS (2 of 4 factors). ST-Reversal and Carry factors are not staged. Per-trial `provisional=True` flag in the machine output.
 - **India F&O Phase 3 SKIPPED.** Per-event high-OI universe data could not be reconstructed from public archives; 4 of 22 trials report no Phase 3 result. Counted in the DSR denominator per §17 ADDENDUM.
-- **§7 reset cooldown has been overridden four times.** Crypto, PEAD, India, and VIX-as-constraint-shift. All four overrides closed FAILED. The override discipline is itself an audit-able fact of the project.
+- **§7 reset cooldown has been overridden four times.** Crypto, PEAD, India, and VIX-as-constraint-shift. None produced a gate pass. The override discipline is itself an audit-able fact of the project.
+- **MV cost-accounting sign error (found 2026-12-03).** The monthly MV backtest shorted factor sleeves after subtracting costs, so negation credited costs as income. This produced the published +3.06 / +2.43; corrected, +0.28 / −0.12. `alphaforge-python/research/MV_ACCOUNTING_ADDENDUM_2026-12-03.md`.
+- **Hindsight eligibility filter (found 2026-12-03).** The PIT study required 756 member observations across 2016–2025, including dates after selection. The rerun drops that cutoff and marks already-held names on post-removal prices. `alphaforge-python/research/EQUITY_DATA_ADDENDUM_2026-12-03.md`.
+- **Bootstrap seeds depended on Python's hash salt (fixed 2026-12-04).** Descriptive full-sample CIs changed from one process to the next. Endpoints moved by at most 0.11 Sharpe and no gate input changed. `alphaforge-python/research/SEEDING_ADDENDUM_2026-12-04.md`.
+- **Kalshi v0 sibling dependence.** 64 of 123 settled contracts come from three events, so the exact tail probability ranges from .025 to .23 depending on how sibling outcomes relate. `alphaforge-prediction/research/FORWARD_V0_CORRECTION_2026-12-03.md`.
 
 ## 20. June 2026 Update — Substrates #9–#10 and the Canonical Gauntlet
 
@@ -524,7 +545,7 @@ Black-Scholes reconstruction on free VIX + OHLCV. The premium is *real*: 11 of 1
 
 The first substrate where **small capacity is the edge, not the handicap**: a ~$40k Kalshi market sits below the size at which crowding and market impact bind, so the capacity constraint that handicaps larger strategies does not apply. The evaluation objective is a credible live track record, not large-scale alpha. Phase 0 CERTIFIED (292 volume-bearing resolved contracts, no-look-ahead 100%; Kalshi fee schedule confirmed). Phase 1 INCONCLUSIVE — the free read-only host exposes only a recent, MVE-heavy universe, so available N sits **25–140× below the binary-MDE detection floor**; per the decision matrix this routes to forward accumulation. The Phase-1 core was adversarially audited 7/7 integrity-clean.
 
-- **Phase 2 forward record is live.** A read-only paper-trade harness places against the Kalshi `/events` feed (the `/markets` feed is 100% sub-minute MVE), with a 45-day time-to-close cap so the record accrues on a useful timescale. launchd runs `place` 3×/day, `reconcile` + a weekly digest. Target: 200 resolved events (~weeks–2 months).
+- **Phase 2 forward record (v0).** A read-only paper-trade harness placed against the Kalshi `/events` feed (the `/markets` feed is 100% sub-minute MVE), with a 45-day time-to-close cap. It ran 3×/day from 2026-06-17 until the laptop host was decommissioned on 2026-07-27. The local journal is frozen at 694 entries, 123 settlements and 571 open positions. December status is in Section 21.
 
 #### The Canonical Gauntlet (afgauntlet) + DSR Audit
 
@@ -532,20 +553,37 @@ The per-substrate statistics (Sharpe, DSR, bootstrap CI, SPA / Reality Check, pu
 
 #### MDE Power Calibration — Real Null vs Blunt Instrument
 
-A power study injects synthetic alpha of known strength onto real return noise and measures how often the gauntlet detects it. Overall power tracks the DSR-gate pass rate exactly — **DSR deflation is the sole binding constraint.** Minimum detectable true annualized Sharpe (80% power): **~0.93** generous (1 trial, 10-year window), **~2.40** VIX-like (28 trials, 5-year), **> 3.5** PEAD-like (short OOS). Reading: the strongest observed signal (VIX OOS +0.55) sits below even the generous floor — a *real null* — but a 2.4-Sharpe bar is economically strict versus the ~0.5–1.0 a leveraged desk trades, so the hurdle, not only the data, is part of the story.
+A power study injects synthetic alpha of known strength onto real return noise and measures how often the gauntlet detects it. Overall power tracks the DSR-gate pass rate exactly — **DSR deflation is the sole binding constraint.** Minimum detectable true annualized Sharpe (80% power): **~0.93** generous (1 trial, 10-year window), **~2.40** VIX-like (28 trials, 5-year), **> 3.5** PEAD-like (short OOS). Reading (revised 2026-12-03): the strongest observed signal (VIX OOS +0.55) sits below even the generous floor, so the gate could not have detected it. The June description of this as a *real null* is withdrawn. The equity design's floor is higher still (Section 21).
 
 #### Cost-Model Reconciliation + Microstructure Recollection
 
 - **Costs.** Realized paper-trade slippage was ~2.6–3× the assumed rate (on 12 live fills), but higher costs flip **zero** verdicts; only crypto carry was plausibly cost-bound. The binding constraint was deflation, not execution.
-- **Microstructure (#4) Phase 0 break.** The live collector ran pre-fix code for 29 days (82% gap fraction, ~33% hour coverage). Code on disk was already correct; the process was stale. Fixed the readiness tooling, added a recent-gap-rate alarm, filed a recovery runbook. Earliest honest Phase 1 ~2026-07-16.
+- **Microstructure (#4) Phase 0 break.** The live collector ran pre-fix code for 29 days (82% gap fraction, ~33% hour coverage). Code on disk was already correct; the process was stale. Fixed the readiness tooling, added a recent-gap-rate alarm, filed a recovery runbook. The 30-day window was never certified, and the alpha study closed on 2026-12-04 without running Phase 1 (Section 12).
 
 The full cross-substrate synthesis lives in `RESEARCH_META_SYNTHESIS.md`.
 
-## 21. Forward Path — The Strategy-Class Decision Window
+## 21. December 2026 Audit — Corrections and Current Status
 
-**The honest question is no longer "what substrate?" — it is "what strategy class?"** Cross-sectional rank-based signals with linear combinations and parametric retail costs do not survive in either equity (substrates 1–2, 5), crypto perpetuals (substrate 3), Indian large-caps (substrate 6), vol-surface premium harvest (substrates 7–9), or — at free-data scale — prediction-market calibration (substrate 10). Six of the eight failures share the row-2 / Mode A pattern with variants; India shows sharper Mode C sign inversion; the VIX cluster discovered Mode D and then refuted it; and the iron condor exhibited Mode E (binary filter works, continuous predictor absent). The MDE calibration (§20) reframes this: the binding constraint is the DSR deflation floor, and the open question is whether to lower that bar deliberately or change a structural input.
+The headline results were re-audited on 2026-12-03 and 2026-12-04. Where earlier sections conflict with this one, this section governs. Each verdict document now opens with a dated correction, with the original text preserved below it. The current ledger is in Section 1 and in the README.
 
-#### What could change the verdict (substrate #9+)
+#### What changed
+
+- **MV-21 accounting.** The monthly MV overlay shorted factor return streams after subtracting costs, so negation turned a charge into income. An accounting-only replay gave −1.25 / −0.27. With corrected point-in-time eligibility as well, MV-21 gives +0.28 / −0.12, MV-63 −0.47 / +0.67 and MV-126 +0.22 / −0.14. The corrected gates admit 0/9 factors, 0/4 combinations and 0/8 slower variants.
+- **Point-in-time eligibility.** The study had required 756 member observations across 2016–2025, which used dates after selection. The rerun removes that cutoff and marks held names on post-removal prices until the next rebalance.
+- **Power.** Minimum detectable true Sharpe at 80% power: 4.04 for the equity design (4.63 holding the historical trial dispersion fixed), 2.40 for VIX-like designs, above 3.5 for PEAD-like designs, and 0.93 for a generous 1-trial, 10-year design. None of six published Ken French premia passed the equity gate in either the calendar-matched or the long-history check. On that basis #1, #2, #5, #7 and #8 are inconclusive; their gate decisions stand, but the June readings of "real signal eaten by deflation" and "real null" are withdrawn.
+- **DSR estimator.** On the original 96-point grid, switching from count-only DSR to the historical mixed-family dispersion changes 13 decisions. The corrected MV returns fail under either estimator.
+- **Bootstrap seeding.** Descriptive full-sample CIs were seeded from Python's per-process string hash. They now use SHA-256 seeds; endpoints moved by at most 0.11 Sharpe and no gate input changed.
+- **Microstructure (#4).** Closed on 2026-12-04 as CLOSED, NOT RUN: no certified 30-day Phase 0 window, retail latency against colocated market makers, and a 58.93% family-wise false-pass rate in the original screen.
+- **Kalshi v0 (#10).** The frozen journal holds 694 entries, 123 settlements and 571 open positions. Across 117 settled longshots in 31 events, none resolved YES. The exact probability of that under fair pricing is .025–.23, depending on how sibling contracts within an event relate, so the result is consistent with the favorite-longshot bias but does not establish it. Open positions are to be reconciled as a settlements-only appendix, with the frozen copy left untouched.
+- **Kalshi v1 (#10).** The registered cohort needs 1,500 events per arm (power .916 at a longshot rate of .12 against a fair .15). Its first-page sweep admitted 9 events on 2026-12-04 and has a ceiling of about 525 a year, so filling one arm would take at least 2.9 years. The registration is unchanged.
+
+No strategy is deployed. Equity execution remains halted.
+
+## 22. Forward Path — The Strategy-Class Decision Window
+
+**The open question is the design of the test, not only the choice of substrate.** No tested construction passed. For five substrates the gate's detection floor (a true Sharpe of 2.4–4.0 at 80% power) is above the effect sizes these strategies could plausibly have. Three substrates failed on other grounds: crypto carry did not survive costs and deflation, India reversed sign out of sample, and the iron-condor entry signal did not predict P&L (Mode E). Any next study has to establish its power before data is examined, through fewer trials, longer out-of-sample windows, or a different structural input.
+
+#### What could change the verdict (next substrate)
 
 - **Larger pre-commit window.** 10-year OOS instead of 5-year lowers DSR variance correction. Requires waiting OR using paid pre-2004 data.
 - **Fewer pre-committed trials.** 10-trial DSR denominator instead of 28. Requires dropping search-space from the start; cannot subset post-hoc.
@@ -559,8 +597,8 @@ The full cross-substrate synthesis lives in `RESEARCH_META_SYNTHESIS.md`.
 
 #### What the project demonstrates today
 
-An end-to-end research-grade systematic-trading stack built and run on free public data, applied honestly to a known-hard problem across six asset classes and two strategy classes, with methodology bugs found and fixed in the same session they surfaced and every diagnostic shift documented openly. **The negative results published here are the artefact; surviving signals are not.** The current frontier is two-fold: substrate #10's live forward paper-trade record (the first deliberate pursuit of a small-capacity edge) and substrate #4's microstructure Phase 1 once its book-data recollection completes (~2026-07-16). The methodology now reports not just a verdict but, via the MDE calibration, whether a verdict was even detectable in the first place.
+An end-to-end research stack built and run on free public data and applied across six asset classes and two strategy classes. Methodology errors were found and corrected, including the December 2026 audit of the main equity result, and every correction is dated in the verdict documents. No strategy has passed and none is deployed. The main finding is that the gauntlet's detection floor sits above realistic effect sizes at these sample lengths. No substrate is currently active: microstructure closed before Phase 1, and the registered Kalshi v1 cohort cannot reach its sample size within a year.
 
 ---
 
-**Repository:** *Quant Alpha* (AlphaForge). **Source:** this file; `make overview` renders the PDF via pandoc. **Companion artefacts:** `PHASE6_WRITEUP.md`, `TIER2_VERDICT.md`, `alphaforge-crypto/research/CARRY_STUDY_VERDICT.md`, `alphaforge-pead/research/PHASE1_VERDICT.md`, `alphaforge-india/research/GAUNTLET_VERDICT.md`, `alphaforge-vix/research/GAUNTLET_VERDICT.md`, `alphaforge-vix/research/SUBSTRATE8_VERDICT.md`, `alphaforge-microstructure/research/PHASE1_DESIGN.md`. Reproducible: `make all` rebuilds every JSON cited.
+**Repository:** *Quant Alpha* (AlphaForge). **Source:** this file; `make overview` renders the PDF via pandoc. **Companion artefacts:** `PHASE6_WRITEUP.md`, `TIER2_VERDICT.md`, `alphaforge-crypto/research/CARRY_STUDY_VERDICT.md`, `alphaforge-pead/research/PHASE1_VERDICT.md`, `alphaforge-india/research/GAUNTLET_VERDICT.md`, `alphaforge-vix/research/GAUNTLET_VERDICT.md`, `alphaforge-vix/research/SUBSTRATE8_VERDICT.md`, `alphaforge-microstructure/research/PHASE1_DESIGN.md`. **December 2026 corrections:** `RESEARCH_META_SYNTHESIS.md`, `alphaforge-python/research/MV_ACCOUNTING_ADDENDUM_2026-12-03.md`, `alphaforge-python/research/EQUITY_DATA_ADDENDUM_2026-12-03.md`, `alphaforge-gauntlet/reports/EQUITY_CALIBRATION_2026-12-03.md`, `alphaforge-microstructure/research/CLOSURE_2026-12-04.md`, `alphaforge-prediction/research/FORWARD_V0_CORRECTION_2026-12-03.md`, `alphaforge-prediction/research/V1_FEASIBILITY_2026-12-04.md`. Reproducible: `make all` rebuilds every JSON cited.
