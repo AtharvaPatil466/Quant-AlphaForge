@@ -148,7 +148,7 @@ def run_backtest_with_aum(
         # Step 2: rebalance if scheduled (trade cost booked to today)
         if dt in rebal_set and dt in f.index and f.loc[dt].notna().sum() >= 2 * N_QUINTILES:
             scores = f.loc[dt].dropna()
-            ranked = scores.sort_values()
+            ranked = scores.sort_values(kind="stable")  # ties: same order on every CPU
             q_size = len(ranked) // N_QUINTILES
             bot = ranked.index[:q_size]
             top = ranked.index[-q_size:]

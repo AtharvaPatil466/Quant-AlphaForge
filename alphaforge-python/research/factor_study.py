@@ -361,7 +361,11 @@ def quintile_leg_targets(factor: pd.DataFrame, holding_period: int):
     short = long.copy()
     valid_dates = []
     for dt in schedule:
-        ranked = factor.loc[dt].dropna().sort_values()
+        # Stable sort: tied scores keep column order. The default quicksort leaves
+        # tie order to numpy's per-CPU code path (macOS arm64 scrambles a 50-way
+        # tie, Linux x86 CI kept column order), so tied cross-sections such as
+        # RSI's warm-up rows (all 0) picked different quintiles per platform.
+        ranked = factor.loc[dt].dropna().sort_values(kind="stable")
         size = len(ranked) // N_QUINTILES
         if len(ranked) < 2 * N_QUINTILES:
             continue
@@ -425,7 +429,7 @@ def quintile_backtest_from_returns(
             if dt in rebal_set:
                 scores = f.loc[dt].dropna()
                 if len(scores) >= 2 * N_QUINTILES:
-                    ranked = scores.sort_values()
+                    ranked = scores.sort_values(kind="stable")  # see quintile_leg_targets
                     q_size = len(ranked) // N_QUINTILES
                     members = ranked.index[q_idx * q_size:(q_idx + 1) * q_size]
                     cur = pd.Series(0.0, index=asset_returns.columns)

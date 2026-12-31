@@ -172,7 +172,7 @@ class PanelStrategy(Strategy):
         row = self._panel.loc[as_of].dropna()
         if len(row) < self._min_universe:
             return []
-        ranked = row.sort_values()
+        ranked = row.sort_values(kind="stable")  # ties: same order on every CPU
         q_size = len(ranked) // self._n_quintiles
         if q_size < 1:
             return []

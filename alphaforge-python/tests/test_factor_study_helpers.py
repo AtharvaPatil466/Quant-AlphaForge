@@ -11,6 +11,7 @@ from research.factor_study import (
     prepare_analysis_returns,
     quintile_backtest,
     quintile_backtest_from_returns,
+    quintile_leg_targets,
     sector_neutralize,
     split_train_test,
     slice_metrics,
@@ -110,6 +111,18 @@ class TestTrainTestSplit:
         assert m["n_days"] == 300
         assert m["max_drawdown"] == pytest.approx(0.0, abs=1e-12)
         assert m["ann_return"] > 0.0
+
+
+class TestQuintileTies:
+    def test_tied_scores_rank_in_column_order(self):
+        # RSI's warm-up rows score every ticker 0. numpy's default quicksort
+        # orders ties differently on Linux x86 (CI) and macOS arm64, which
+        # once made the CI pinned-input check fail on Linux only.
+        tickers = [f"T{i:02d}" for i in range(50)]
+        factor = pd.DataFrame(0.0, index=pd.bdate_range("2020-01-01", periods=1), columns=tickers)
+        long, short, _ = quintile_leg_targets(factor, holding_period=21)
+        assert list(short.columns[short.iloc[0] > 0]) == tickers[:10]
+        assert list(long.columns[long.iloc[0] > 0]) == tickers[-10:]
 
 
 class TestResidualizedStudyPath:
