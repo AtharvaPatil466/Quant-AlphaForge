@@ -15,7 +15,7 @@
 #     (NOT a hardcoded cwd) so launchd's WorkingDirectory cannot misroute it.
 #   - uses the FULL python3.13 path (Homebrew 3.14 has broken pyexpat).
 #   - appends timestamped stdout/stderr to data/paper/logs/<cmd>-YYYYMMDD.log.
-#   - takes ONE atomic mkdir(2) lock shared by place AND reconcile, so the two
+#   - takes ONE lock (see below) shared by place AND reconcile, so the two
 #     never overlap. They used to take separate locks: on 2026-08-13 a place
 #     appended 7 entries while reconcile was building the scorecard from an
 #     earlier read of the journal, leaving it permanently stale (687 vs 694).
@@ -61,33 +61,63 @@ mkdir -p "$LOG_DIR"
 LOG_FILE="$LOG_DIR/${CMD}-$(date +%Y%m%d).log"
 
 # ---------------------------------------------------------------------------
-# One atomic lock for BOTH commands (mkdir is atomic on POSIX; no flock
-# dependency). Wait for a held lock; clear it if older than 1h (crashed run).
+# One lock for BOTH commands: the directory $LOCK_DIR plus a pid file inside it.
+# Wait for a held lock; clear it only if its holder is gone and it is >1h old.
+#
+# mkdir alone is NOT a mutex everywhere: uutils mkdir < 0.11, the default
+# coreutils on Ubuntu 26.04 (our CI runners), exits 0 when it loses a concurrent
+# create race (uutils #13970), so two runs started together both "got" the lock.
+# The pid file decides: bash itself creates it under noclobber (O_CREAT|O_EXCL),
+# which no coreutils build can weaken, so exactly one run holds the lock.
 # ---------------------------------------------------------------------------
 LOCK_DIR="$PROJECT_DIR/data/paper/.paper_trader.lock"
+LOCK_PID="$LOCK_DIR/pid"         # "<pid> <epoch> <host>" of the holder
+LOCK_CLEAR="$LOCK_DIR/clearing"  # claimed by the one waiter clearing a stale lock
 LOCK_WAIT_SECS="${PAPER_TRADER_LOCK_WAIT_SECS:-1800}"
 LOCK_POLL_SECS="${PAPER_TRADER_LOCK_POLL_SECS:-5}"
 LOCK_STALE_SECS=3600
 
+acquire_lock() {
+  mkdir "$LOCK_DIR" 2>/dev/null || return 1
+  ( set -C; echo "$$ $(date +%s) $HOSTNAME" > "$LOCK_PID" ) 2>/dev/null
+}
+
+# mtime epoch seconds: GNU/Linux `stat -c %Y` FIRST, then BSD/macOS `stat -f %m`.
+# Never BSD-first: GNU `stat -f` is --file-system, prints a report starting
+# "File:" and that text, not an epoch, gets captured (crashes under set -u).
+# BSD `stat -c` is an illegal option and prints nothing to stdout.
+lock_dir_mtime() { stat -c %Y "$LOCK_DIR" 2>/dev/null || stat -f %m "$LOCK_DIR" 2>/dev/null; }
+
+# A live holder's lock is never removed: only one waiter may clear a given lock
+# (O_EXCL claim inside it), it re-reads the owner under that claim, and the dir
+# goes only via rmdir, which fails while any holder's pid file is inside.
 clear_stale_lock() {
-  local lock_mtime age
+  local owner pid since host age
   [ -d "$LOCK_DIR" ] || return 0
-  # mtime epoch seconds: GNU/Linux `stat -c %Y` FIRST, then BSD/macOS `stat -f %m`.
-  # Never BSD-first: GNU `stat -f` is --file-system, prints a report starting
-  # "File:" and that text, not an epoch, gets captured (crashes under set -u).
-  # BSD `stat -c` is an illegal option and prints nothing to stdout.
-  lock_mtime=$(stat -c %Y "$LOCK_DIR" 2>/dev/null || stat -f %m "$LOCK_DIR" 2>/dev/null) || return 0
-  age=$(( $(date +%s) - lock_mtime ))
-  if [ "$age" -gt "$LOCK_STALE_SECS" ]; then
+  owner=$(cat "$LOCK_PID" 2>/dev/null) || owner=""
+  read -r pid since host _ <<< "$owner"
+  # ponytail: liveness is only checkable on the holder's own host. Each VPS run is
+  # its own container (own hostname + PID namespace), so there the 1h age is the
+  # only signal, as before.
+  [ -n "$pid" ] && [ "$host" = "$HOSTNAME" ] && kill -0 "$pid" 2>/dev/null && return 0
+  # No pid file: a crash between mkdir and its write, or a pre-pid-file lock.
+  case "$since" in ''|*[!0-9]*) since=$(lock_dir_mtime) || return 0 ;; esac
+  case "$since" in ''|*[!0-9]*) return 0 ;; esac
+  age=$(( $(date +%s) - since ))
+  [ "$age" -gt "$LOCK_STALE_SECS" ] || return 0
+  ( set -C; : > "$LOCK_CLEAR" ) 2>/dev/null || return 0
+  if [ "$(cat "$LOCK_PID" 2>/dev/null)" = "$owner" ]; then
     echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) WARN clearing stale lock (age ${age}s)" >> "$LOG_FILE"
-    rmdir "$LOCK_DIR" 2>/dev/null || true
+    [ -z "$owner" ] || rm -f "$LOCK_PID"
   fi
+  rm -f "$LOCK_CLEAR"
+  rmdir "$LOCK_DIR" 2>/dev/null || true
 }
 
 mkdir -p "$(dirname "$LOCK_DIR")"
 deadline=$(( $(date +%s) + LOCK_WAIT_SECS ))
 waited=0
-until mkdir "$LOCK_DIR" 2>/dev/null; do
+until acquire_lock; do
   if [ "$(date +%s)" -ge "$deadline" ]; then
     echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) SKIP ${CMD} lock still held after ${LOCK_WAIT_SECS}s ($LOCK_DIR)" >> "$LOG_FILE"
     exit 0
@@ -101,7 +131,7 @@ until mkdir "$LOCK_DIR" 2>/dev/null; do
 done
 
 # Always release the lock on exit, regardless of success/failure.
-cleanup() { rmdir "$LOCK_DIR" 2>/dev/null || true; }
+cleanup() { rm -f "$LOCK_PID"; rmdir "$LOCK_DIR" 2>/dev/null || true; }
 trap cleanup EXIT
 
 # ---------------------------------------------------------------------------

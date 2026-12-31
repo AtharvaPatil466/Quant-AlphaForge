@@ -47,6 +47,25 @@ echo "    ID: 0        Namelen: 255     Type: ext2/ext3"
 """
 
 
+# uutils mkdir < 0.11 (Ubuntu 26.04's default coreutils, the CI runners) exits 0
+# when it loses a concurrent create race (uutils #13970): two wrappers started
+# together both "got" the mkdir lock and overlapped (CI run 52929880604). This
+# is that bug made deterministic: a plain `mkdir` of the existing lock succeeds.
+# (Lock path only, so the stub's own mkdir overlap marker stays exclusive.)
+RACY_MKDIR = """#!/bin/bash
+[ "$#" = 1 ] && [ "${1##*/}" = .paper_trader.lock ] && [ -d "$1" ] && exit 0
+exec /bin/mkdir "$@"
+"""
+
+
+def _shim(project: Path, env: dict[str, str], name: str, body: str) -> None:
+    shim = project / "bin" / name
+    shim.parent.mkdir(exist_ok=True)
+    shim.write_text(body)
+    shim.chmod(shim.stat().st_mode | stat.S_IEXEC)
+    env["PATH"] = f"{shim.parent}{os.pathsep}{env['PATH']}"
+
+
 @pytest.fixture()
 def project(tmp_path: Path) -> Path:
     (tmp_path / "scripts").mkdir()
@@ -76,15 +95,21 @@ def _events(project: Path) -> list[str]:
     return path.read_text().splitlines() if path.exists() else []
 
 
+def _assert_ran_one_after_the_other(events: list[str]) -> None:
+    assert not [e for e in events if e.startswith("OVERLAP")], events
+    # The stub's marker is itself a plain mkdir, so on a racy coreutils it can
+    # miss an overlap; the order cannot: start X, end X, start Y, end Y.
+    assert [e.split()[0] for e in events] == ["start", "end", "start", "end"], events
+    assert events[0].split()[1] == events[1].split()[1], events
+    # The loser of the race waited instead of skipping: both commands ran.
+    assert sorted(e for e in events if e.startswith("end")) == ["end place", "end reconcile"]
+
+
 def test_place_and_reconcile_never_overlap_and_both_run(project: Path) -> None:
     env = _env(project)
     procs = [_run(project, "place", env), _run(project, "reconcile", env)]
     assert [p.wait(timeout=30) for p in procs] == [0, 0]
-
-    events = _events(project)
-    assert not [e for e in events if e.startswith("OVERLAP")], events
-    # The loser of the race waited instead of skipping: both commands ran.
-    assert sorted(e for e in events if e.startswith("end")) == ["end place", "end reconcile"]
+    _assert_ran_one_after_the_other(_events(project))
 
 
 def test_gives_up_with_skip_when_lock_held_past_wait(project: Path) -> None:
@@ -106,12 +131,42 @@ def test_clears_stale_lock(project: Path, gnu_stat: bool) -> None:
     os.utime(lock, (lock.stat().st_atime - old, lock.stat().st_mtime - old))
     env = _env(project)
     if gnu_stat:
-        shim = project / "bin" / "stat"
-        shim.parent.mkdir()
-        shim.write_text(GNU_STAT)
-        shim.chmod(shim.stat().st_mode | stat.S_IEXEC)
-        env["PATH"] = f"{shim.parent}{os.pathsep}{env['PATH']}"
+        _shim(project, env, "stat", GNU_STAT)
 
     assert _run(project, "place", env).wait(timeout=30) == 0
     assert _events(project)[-1] == "end place"
     assert not lock.exists()  # released on exit
+
+
+def test_mkdir_that_loses_the_race_still_cannot_double_acquire(project: Path) -> None:
+    env = _env(project)
+    _shim(project, env, "mkdir", RACY_MKDIR)
+    procs = [_run(project, "place", env), _run(project, "reconcile", env)]
+    assert [p.wait(timeout=30) for p in procs] == [0, 0]
+    _assert_ran_one_after_the_other(_events(project))
+    assert not (project / "data" / "paper" / ".paper_trader.lock").exists()
+
+
+@pytest.mark.parametrize("holder_alive", [True, False], ids=["live-holder", "dead-holder"])
+def test_old_lock_is_cleared_only_when_its_holder_is_dead(project: Path, holder_alive: bool) -> None:
+    if holder_alive:
+        pid = os.getpid()  # this pytest process: alive for the whole test
+    else:
+        done = subprocess.Popen(["true"])
+        done.wait()
+        pid = done.pid
+    lock = project / "data" / "paper" / ".paper_trader.lock"
+    lock.mkdir(parents=True)
+    host = subprocess.check_output(["bash", "-c", "echo $HOSTNAME"], text=True).strip()
+    old = 10_000
+    (lock / "pid").write_text(f"{pid} {int(lock.stat().st_mtime) - old} {host}\n")
+    os.utime(lock, (lock.stat().st_atime - old, lock.stat().st_mtime - old))
+    env = _env(project, PAPER_TRADER_LOCK_WAIT_SECS="2")
+
+    assert _run(project, "place", env).wait(timeout=30) == 0
+    if holder_alive:  # however old, a live holder's lock is never taken
+        assert _events(project) == []
+        assert (lock / "pid").read_text().split()[0] == str(pid)
+    else:
+        assert _events(project)[-1] == "end place"
+        assert not lock.exists()
