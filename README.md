@@ -123,17 +123,16 @@ make all
 
 ---
 
-## Research Results — Honest Summary
+## Research results
 
-The factor study report (regenerate with `make factor-study` from [factor_study.py](alphaforge-python/research/factor_study.py); output in `alphaforge-python/research/out/`, not committed) evaluated 11 cross-sectional factors and 2 portfolio strategies. Key findings:
+The current results are the December 2026 corrected reruns on the point-in-time S&P 500 with FF5+UMD residualization ([equity rerun](alphaforge-python/research/EQUITY_RERUN_2026-12-04.csv), [RSI warm-up rerun](alphaforge-python/research/EQUITY_RERUN_2026-12-31_RSI_WARMUP.csv)). Regenerate them with `make factor-study`; outputs land in `alphaforge-python/research/out/` and are not committed.
 
-1. **Momentum (12-1) is the only signal with a clean IC decay curve**, rising from +0.019 at h=1 to +0.043 at h=63.
-2. **Transaction costs destroy short-horizon factors.** Mean Reversion, Volume Surge, RSI, and Earnings Drift have net Sharpes that are negative after costs.
-3. **Even Momentum does not clear the deflation bar.** Net Sharpe is +0.11 with DSR = 0.14 — far below the 0.95 threshold.
-4. **Equal-weight beats every factor overlay** at Sharpe +0.92. The universe's beta is the dominant return source.
-5. **MARL agents show zero excess Sharpe over equal-weight** — the absolute Sharpe of ~1 is entirely market beta.
+1. **No single factor, combination or slower variant passes the gate:** 0/9, 0/4 and 0/8.
+2. **The published MV-21 near-pass was an accounting error.** Its +3.06 / +2.43 out-of-sample Sharpe came from a cost sign error; corrected, it is +0.23 / −0.13 ([addendum](alphaforge-python/research/MV_ACCOUNTING_ADDENDUM_2026-12-03.md)).
+3. **The gate cannot detect realistic effects at these sample lengths.** Its 80%-power floor is a true Sharpe of about 4.0 for the equity design, and none of six published Ken French premia passed it ([calibration](alphaforge-gauntlet/reports/EQUITY_CALIBRATION_2026-12-03.md)). The equity results are inconclusive, not evidence that the effects are absent.
+4. **MARL agents show no excess Sharpe over equal weight.** Their absolute Sharpe of about 1 is market beta.
 
-**This was the expected result.** The Tier 1 and Tier 2 plans re-ran everything on the PIT S&P 500 with FF5+UMD residualization. The outcome was 0 survivors across all single factors and combination overlays. Lowering turnover destroyed the remaining alpha rather than saving it, falsifying the "eaten by costs" hypothesis. The approach conclusively failed the gate.
+The earlier legacy 50-name study (Momentum net Sharpe +0.11, DSR 0.14; equal weight +0.92) used a survivorship-biased universe and is superseded.
 
 ---
 
@@ -175,12 +174,13 @@ Deterministic seeds are documented in [SEEDS.md](SEEDS.md). The [CI workflow](.g
 
 ## Honest Limitations
 
-1. **Survivorship bias** (legacy 50-name universe — being replaced by PIT S&P 500 in Tier 1)
+1. **Survivorship bias in the legacy 50-name universe.** Research results use the PIT S&P 500; the legacy universe remains only for JS-parity demos
 2. **No borrow-fee heterogeneity** — flat 25 bp/yr general collateral
 3. **No TAQ-calibrated impact** — square-root k = 15 bps is a literature default
 4. **No fundamentals** — value/quality factors approximated from OHLCV
 5. **226/881 ever-member tickers have no yfinance data** — delisted/restructured gaps
-6. **MARL shows no alpha over equal-weight** — permanently paused per Tier 2 failure.
+6. **MARL shows no alpha over equal-weight** — frozen.
+7. **The gate is underpowered at these sample lengths** — the equity design detects only a true Sharpe of about 4.0 with 80% power.
 
 These are explicitly documented, not hidden. Fixing 1–4 requires data subscriptions (CRSP/Norgate, IBKR stock loan, TAQ) outside the scope of a public repo.
 
