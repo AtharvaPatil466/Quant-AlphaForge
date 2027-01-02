@@ -7,6 +7,12 @@
 > This runbook is kept as history.
 > [v0 correction](FORWARD_V0_CORRECTION_2026-12-03.md) ·
 > [v1 feasibility](V1_FEASIBILITY_2026-12-04.md)
+>
+> **2027-01-02:** the launchd plists in `scripts/`
+> (`com.alphaforge.prediction.papertrader.{digest,place,reconcile}.plist`) were
+> deleted because they call the retired v0 commands. Identical copies are in
+> `ops/launchagents-disabled/` and in git history. The commands below that read
+> them from `scripts/` no longer work.
 
 This is the operations runbook for accumulating the substrate #10 (Kalshi
 favorite-longshot bias) **forward paper-trade record** on macOS. It schedules

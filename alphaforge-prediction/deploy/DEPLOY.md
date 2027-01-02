@@ -178,8 +178,7 @@ dead-man notice a lost API connection within two days.
 
 `crontab -r` stops the appendix run. The appendix is append-only and fsync'd
 and a rerun resumes where it stopped, so a mid-run kill loses at most the
-in-flight fetch. The launchd plists in `scripts/` are the retired v0 agents and
-call the retired commands; do not load them.
+in-flight fetch.
 
 ## Forward v2 (after registration)
 
