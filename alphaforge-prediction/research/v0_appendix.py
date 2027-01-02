@@ -25,7 +25,7 @@ import logging
 from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 from ingest import schema as S
 from ingest.kalshi_client import KalshiAPIError, KalshiClient, RateLimitedError
@@ -104,7 +104,7 @@ def _appendix_path(output_root: Path) -> Path:
 
 
 @contextmanager
-def _exclusive_lock(directory: Path, dry_run: bool) -> Iterator[None]:
+def exclusive_lock(directory: Path, dry_run: bool) -> Iterator[None]:
     """flock around the read-modify-write, as in forward_v1.main. A dry run
     creates no lock file because it writes nothing."""
     if dry_run:
@@ -123,24 +123,39 @@ def _fetch_market(client: KalshiClient, ticker: str) -> dict[str, Any]:
     return market if isinstance(market, dict) else body
 
 
-def _settle_open(journal: AppendixJournal, client: KalshiClient,
-                 dry_run: bool) -> dict[str, Any]:
+def fatal_stop(error: KalshiAPIError) -> str | None:
+    """Why a pass must stop, or None for a per-request error (a 4xx other than 429).
+
+    status None: timeouts / connection errors / 5xx outlasted the client's
+    retries. Stop on that or a 429 instead of paying the full backoff again for
+    every remaining request.
+    """
+    if isinstance(error, RateLimitedError):
+        return "rate_limited"
+    return "unreachable" if error.status is None else None
+
+
+def settle_resolved(journal: Journal, entries: dict[str, JournalEntry],
+                    client: KalshiClient, settle: Callable[..., SettlementRecord],
+                    dry_run: bool) -> dict[str, Any]:
+    """Fetch each of ``entries`` not yet settled in ``journal``; settle the resolved ones.
+
+    Shared by this appendix and research.forward_v2, which pass their own
+    settlement accounting as ``settle``.
+    """
     counts = Counter({key: 0 for key in (
         "already_settled", "settled_yes", "settled_no", "still_open",
         "resolved_other_result", "errors")})
     stopped = None
-    for ticker, entry in sorted(journal.open_v0.items()):
+    for ticker, entry in sorted(entries.items()):
         if journal.is_settled(ticker):
             counts["already_settled"] += 1
             continue
         try:
             market = _fetch_market(client, ticker)
         except KalshiAPIError as error:
-            # status None: timeouts / connection errors / 5xx outlasted the
-            # client's retries. Stop on that or a 429 instead of paying the full
-            # backoff again for every remaining ticker; other 4xx are per-ticker.
-            if isinstance(error, RateLimitedError) or error.status is None:
-                stopped = "rate_limited" if isinstance(error, RateLimitedError) else "unreachable"
+            stopped = fatal_stop(error)
+            if stopped:
                 log.error("stopping at %s (%s): %s", ticker, stopped, error)
                 break
             log.warning("market fetch failed for %s: %s", ticker, error)
@@ -167,7 +182,7 @@ def _settle_open(journal: AppendixJournal, client: KalshiClient,
         # pass learned nothing, so report it as failed rather than healthy.
         stopped = "all_failed"
         log.error("every market fetch failed (%d errors)", counts["errors"])
-    unchecked = len(journal.open_v0) - sum(counts.values())
+    unchecked = len(entries) - sum(counts.values())
     return {**counts, "unchecked": unchecked, "stopped": stopped}
 
 
@@ -184,9 +199,9 @@ def reconcile(output_root: Path, client: KalshiClient | None = None, *,
     before = _frozen_digests()
     try:
         entries = open_v0_entries()
-        with _exclusive_lock(path.parent, dry_run):
+        with exclusive_lock(path.parent, dry_run):
             journal = AppendixJournal(path, entries)
-            counts = _settle_open(journal, client or KalshiClient(), dry_run)
+            counts = settle_resolved(journal, entries, client or KalshiClient(), settle, dry_run)
     finally:
         if _frozen_digests() != before:
             raise RuntimeError("frozen_v0/ changed during the appendix run")

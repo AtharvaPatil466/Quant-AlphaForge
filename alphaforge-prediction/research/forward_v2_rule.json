@@ -1,0 +1,75 @@
+{
+  "status": "DRAFT - not registered",
+  "_doc": [
+    "Parameters for the Kalshi forward cohort v2 harness (research/forward_v2.py).",
+    "DRAFT: nothing here is registered. forward_v2.py refuses to place entries while",
+    "its PROTOCOL_HASH is None, while this file does not match RULE_HASH, or while",
+    "status starts with DRAFT. Registration sets status, then records both hashes.",
+    "",
+    "Admission filters (buckets, categories, stake, volume, max_days_to_close,",
+    "require_quote, half-fee series) are copied from forward_rule.json, the v1 rule",
+    "(SHA-256 b2d7b1eb361b86a09d26092c08161975f5fff01128d532d5038fdeb57012a659).",
+    "As in v1: a two-sided YES quote strictly within (0,1) with bid <= ask, midpoint",
+    "price for selection, a nonempty event ID, and no historical v0 event.",
+    "",
+    "Placeholders pending the draft registration: target_per_arm,",
+    "max_events_per_series_per_arm and sweeps_per_day.",
+    "",
+    "sweep_all_pages: every page of open events, page_size events per page. A sweep",
+    "that fails on any page admits nothing.",
+    "",
+    "sibling_tie_break 'first_lexical_ticker' (v1's rule): qualifying markets are taken",
+    "in lexical ticker order and the first one whose arm is below target_per_arm and",
+    "whose series is below max_events_per_series_per_arm in that arm is admitted.",
+    "The unit is the event: one entry per event across both arms and all sweeps.",
+    "The series cap counts events per (arm, series_ticker) across all sweeps; an",
+    "empty series_ticker counts as one series."
+  ],
+  "name": "FLB-cohort-v2",
+  "provisional": true,
+  "buckets": [
+    {
+      "lo": 0.0,
+      "hi": 0.15,
+      "direction": "fade"
+    },
+    {
+      "lo": 0.85,
+      "hi": 1.0,
+      "direction": "back"
+    }
+  ],
+  "categories": [
+    "climate and weather",
+    "commodities",
+    "companies",
+    "crypto",
+    "economics",
+    "elections",
+    "entertainment",
+    "financials",
+    "health",
+    "politics",
+    "science and technology",
+    "social",
+    "sports",
+    "transportation",
+    "world"
+  ],
+  "max_stake_contracts": 10,
+  "min_volume_fp": 0.0,
+  "max_days_to_close": 45,
+  "require_quote": true,
+  "sp_nasdaq_series_prefixes": [
+    "KXINX",
+    "KXNASDAQ100",
+    "KXSPX",
+    "KXNDX"
+  ],
+  "target_per_arm": 1100,
+  "max_events_per_series_per_arm": 3,
+  "sweep_all_pages": true,
+  "page_size": 200,
+  "sweeps_per_day": 3,
+  "sibling_tie_break": "first_lexical_ticker"
+}
