@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dead-man alert for the v0 settlements-only appendix job. Host cron, every 30 min.
+"""Dead-man alert for the Kalshi paper jobs. Host cron, every 30 min.
 
 Alerts (Telegram or SMTP, see ops.env.example) when:
   appendix   no successful run (`END appendix exit=0` in data/paper/logs/appendix-*.log)
@@ -7,6 +7,12 @@ Alerts (Telegram or SMTP, see ops.env.example) when:
              failed run). A run that stopped because the API was rate-limited or
              unreachable ends `exit=1`, and a lock SKIP writes no END line, so
              neither counts as a success.
+  v2_place / v2_reconcile   the same for the wrapper's `v2-place` / `v2-reconcile`
+             (data/paper/logs/v2-place-*.log, v2-reconcile-*.log), within
+             DEADMAN_V2_PLACE_HOURS (default 17: 3 runs a day plus one failed run)
+             and DEADMAN_V2_RECONCILE_HOURS (default 49). Checked only when
+             DEADMAN_V2=1, which is set when forward v2's cron lines go in. An
+             unregistered `v2-place` ends `exit=2` and does not count.
 
 The settlements file itself is not checked: it is written only when an open v0
 entry settles, and 528 of the 571 close in 2029 or later, so weeks without a
@@ -43,24 +49,31 @@ from pathlib import Path
 JOB = "alphaforge-papertrader"
 DEPLOY_DIR = Path(__file__).resolve().parent
 # Written by scripts/run_paper_trader.sh at the end of every run.
-RUN_END = re.compile(r"^\[(\S+)\] END (\w+)\s+exit=(\d+)")
-JOB_LIMITS = (("appendix", "DEADMAN_APPENDIX_HOURS", 49.0),)
+RUN_END = re.compile(r"^\[(\S+)\] END ([\w-]+)\s+exit=(\d+)")
+# (problem key, wrapper command, limit env var, default hours)
+JOB_LIMITS = (("appendix", "appendix", "DEADMAN_APPENDIX_HOURS", 49.0),)
+V2_JOB_LIMITS = (("v2_place", "v2-place", "DEADMAN_V2_PLACE_HOURS", 17.0),
+                 ("v2_reconcile", "v2-reconcile", "DEADMAN_V2_RECONCILE_HOURS", 49.0))
 
 
 # --- job-specific -------------------------------------------------------------
 
-def last_success(log_dir: Path) -> dict[str, float]:
-    """{job: epoch of its newest `END <job> exit=0` line} across the wrapper logs.
+def job_limits(env: dict[str, str]) -> tuple[tuple[str, str, str, float], ...]:
+    return JOB_LIMITS + (V2_JOB_LIMITS if env.get("DEADMAN_V2") == "1" else ())
+
+
+def last_success(log_dir: Path, jobs=JOB_LIMITS) -> dict[str, float]:
+    """{job: epoch of its newest `END <command> exit=0` line} across the wrapper logs.
 
     ponytail: reads every daily log (~1 KB each, one per job per day); bound it
     to the newest N files if logs are ever kept for years.
     """
     newest: dict[str, float] = {}
-    for job, _, _ in JOB_LIMITS:
-        for log in log_dir.glob(f"{job}-*.log"):
+    for job, command, _, _ in jobs:
+        for log in log_dir.glob(f"{command}-*.log"):
             for line in log.read_text(errors="replace").splitlines():
                 m = RUN_END.match(line)
-                if m and m.group(2) == job and m.group(3) == "0":
+                if m and m.group(2) == command and m.group(3) == "0":
                     ts = datetime.fromisoformat(m.group(1).replace("Z", "+00:00")).timestamp()
                     newest[job] = max(newest.get(job, ts), ts)
     return newest
@@ -70,8 +83,9 @@ def checks(env: dict[str, str], now: float) -> dict[str, str]:
     """{problem key: detail}. Keys must be stable across runs (de-dup keys on them)."""
     paper = Path(env.get("PAPER_DIR") or DEPLOY_DIR.parent / "data" / "paper")
     problems = {}
-    ok = last_success(paper / "logs")
-    for job, var, default_h in JOB_LIMITS:
+    jobs = job_limits(env)
+    ok = last_success(paper / "logs", jobs)
+    for job, _, var, default_h in jobs:
         limit_h = float(env.get(var) or default_h)
         if job not in ok:
             problems[job] = f"no successful run on record in {paper / 'logs'}"
@@ -104,6 +118,17 @@ def _job_self_test(now: float) -> None:
             f"[{iso(5 * 3600)}] END appendix  exit=0\n")  # the later failure doesn't hide it
         assert checks(env, now) == {}, checks(env, now)
         assert set(checks({**env, "DEADMAN_APPENDIX_HOURS": "4"}, now)) == {"appendix"}
+
+        # Forward v2 keys only with DEADMAN_V2=1; an unregistered place (exit=2) fails.
+        v2 = {**env, "DEADMAN_V2": "1"}
+        assert set(checks(v2, now)) == {"v2_place", "v2_reconcile"}, checks(v2, now)
+        (logs / "v2-place-20261202.log").write_text(f"[{iso(60)}] END v2-place  exit=2\n")
+        (logs / "v2-reconcile-20261202.log").write_text(f"[{iso(60)}] END v2-reconcile  exit=0\n")
+        assert checks(env, now) == {}, "v2 checked without DEADMAN_V2=1"
+        assert set(checks(v2, now)) == {"v2_place"}, checks(v2, now)
+        (logs / "v2-place-20261201.log").write_text(f"[{iso(18 * 3600)}] END v2-place  exit=0\n")
+        assert set(checks(v2, now)) == {"v2_place"}, checks(v2, now)   # 18 h > 17 h
+        assert checks({**v2, "DEADMAN_V2_PLACE_HOURS": "19"}, now) == {}
 
 
 # --- shared shape (keep in step with the other deploy dir) -------------------
