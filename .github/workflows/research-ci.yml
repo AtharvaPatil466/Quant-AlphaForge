@@ -33,10 +33,10 @@ jobs:
           - alphaforge-gauntlet
           - alphaforge-prediction
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
           cache: pip
@@ -63,10 +63,10 @@ jobs:
     # Byte-compile every tracked .py file, including scripts no test imports.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
@@ -79,7 +79,7 @@ jobs:
     # recorded in the repo; docs with no recorded hash are not covered.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Verify design-doc SHA-256 manifest
         run: sha256sum --strict -c .github/design-hashes.sha256
@@ -109,10 +109,10 @@ jobs:
     env:
       ALPHAFORGE_GLOBAL_SEED: 42
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
           cache: pip
@@ -135,7 +135,7 @@ jobs:
 
       - name: Upload rebuilt artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: headline-artifacts
           path: |
