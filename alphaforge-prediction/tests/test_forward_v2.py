@@ -93,7 +93,7 @@ def _journal(root):
 def test_rule_copies_v1_admission_filters_and_is_a_draft():
     rule, params = v2.load_rule()
     assert replace(rule, name="") == replace(registered_rule(), name="")
-    assert params == v2.CohortParams("DRAFT - not registered", 1100, 3, True, 200, 3, "first_lexical_ticker")
+    assert params == v2.CohortParams("DRAFT - not registered", 869, 1, True, 200, 3, "first_lexical_ticker")
     assert v2.PROTOCOL_HASH is None and v2.registration_problem()
     for bad in ({"target_per_arm": 0}, {"sweep_all_pages": False}, {"sibling_tie_break": "random"},
                 {"max_events_per_series_per_arm": 2.5}):
@@ -136,7 +136,7 @@ def test_registration_requires_matching_files_and_a_non_draft_status(register):
 def test_dry_run_reports_admissions_and_writes_nothing_while_unregistered(tmp_path, monkeypatch, capsys):
     pages = [
         [ev("S1", mkt("E1-B", "E1", .10, .14), mkt("E1-A", "E1", .08, .12)),   # siblings: E1-A wins
-         fade("E2", "S1"), fade("E3", "S1"), fade("E4", "S1")],                # E4 over the S1 cap of 3
+         fade("E2", "S1"), fade("E3", "S1"), fade("E4", "S1")],                # E2-E4 over the S1 cap of 1
         [back("F1", "S2"),
          fade("X1", "S3", category="Exotics"),                                  # MVE category
          fade("X2", "S3", days=60),                                             # closes after 45 days
@@ -146,11 +146,11 @@ def test_dry_run_reports_admissions_and_writes_nothing_while_unregistered(tmp_pa
     code, out, _ = _run(monkeypatch, capsys, tmp_path, "place", "--dry-run", fake=client(pages))
     assert code == 0
     assert (out["dry_run"], out["registered"], out["pages"], out["stopped"]) == (True, False, 2, None)
-    assert out["admitted"] == {"no": 3, "yes": 1}
-    assert out["admitted_by_series"] == {"no": {"S1": 3}, "yes": {"S2": 1}}
+    assert out["admitted"] == {"no": 1, "yes": 1}
+    assert out["admitted_by_series"] == {"no": {"S1": 1}, "yes": {"S2": 1}}
     assert out["distinct_series"] == {"no": 1, "yes": 1, "all": 2}
-    assert out["skipped"] == {"event_used": 1, "series_cap": 1}
-    assert (out["cohort_after"], out["journalled"]) == ({"no": 3, "yes": 1}, 0)
+    assert out["skipped"] == {"event_used": 1, "series_cap": 3}
+    assert (out["cohort_after"], out["journalled"]) == ({"no": 1, "yes": 1}, 0)
     assert list(tmp_path.iterdir()) == []
 
 
@@ -247,19 +247,50 @@ def test_nonbinary_settlement_needs_adjudication(tmp_path, monkeypatch, capsys, 
         v2.ForwardV2(tmp_path, client(markets=markets)).reconcile()
 
 
-def test_complete_cohort_reports_the_missing_series_test_not_a_pass(tmp_path, monkeypatch, capsys, register):
+def _card(root):
+    return json.loads((root / "forward_v2" / "scorecard.json").read_text())
+
+
+def test_complete_cohort_runs_the_series_level_test(tmp_path, monkeypatch, capsys, register):
     register(target_per_arm=1, max_events_per_series_per_arm=1)
     _place(monkeypatch, capsys, tmp_path, [[fade("A", "S1"), back("B", "S2")]])
     markets = {t: {"status": "settled", "result": "no"} for t in ("A", "B")}
     code, out, _ = _run(monkeypatch, capsys, tmp_path, "reconcile", fake=client(markets=markets))
-    assert (code, out["status"]) == (0, "SERIES_TEST_NOT_WIRED")
-    card = json.loads((tmp_path / "forward_v2" / "scorecard.json").read_text())
-    assert card["series_level_test"] is None and not card["success_check"]["PHASE2_SUCCESS"]
-    assert "fair_lower_tail" in card["arms"]["no"]["independent_events_test"]
+    assert (code, out["status"]) == (0, "FAIL")
+    card = _card(tmp_path)
+    fade_test, back_test = card["series_level_test"]["no"], card["series_level_test"]["yes"]
+    # Fade at midpoint .10 resolved NO: no adverse win, P(K <= 0) = .9.
+    # Back at .90 resolved NO: one adverse win, P(K <= 1) = 1.
+    assert (fade_test["wins"], fade_test["n_series"], fade_test["cap"], back_test["wins"]) == (0, 1, 1, 1)
+    assert fade_test["p_value"] == pytest.approx(.9) and back_test["p_value"] == pytest.approx(1.)
+    assert not card["success_check"]["series_level_test_passes"]
+    assert not card["success_check"]["PHASE2_SUCCESS"]
+
+
+def test_a_complete_cohort_without_adverse_wins_passes(tmp_path, monkeypatch, capsys, register):
+    # 40 events per arm, one per series, each with adverse probability .10:
+    # P(K <= 0) = .9 ** 40 = .0148 <= .025, and every edge, Brier improvement and P&L is positive.
+    register(target_per_arm=40, max_events_per_series_per_arm=1)
+    fades = [fade(f"F{i:02d}", f"SF{i:02d}") for i in range(40)]
+    backs = [back(f"B{i:02d}", f"SB{i:02d}") for i in range(40)]
+    _place(monkeypatch, capsys, tmp_path, [fades + backs])
+    settled_fades = {f"F{i:02d}": {"status": "settled", "result": "no"} for i in range(40)}
+    code, out, _ = _run(monkeypatch, capsys, tmp_path, "reconcile", fake=client(markets=settled_fades))
+    assert (code, out["status"]) == (0, "INCOMPLETE")
+    assert _card(tmp_path)["series_level_test"] is None          # no early look
+
+    markets = {**settled_fades, **{f"B{i:02d}": {"status": "settled", "result": "yes"} for i in range(40)}}
+    code, out, _ = _run(monkeypatch, capsys, tmp_path, "reconcile", fake=client(markets=markets))
+    assert (code, out["status"]) == (0, "PASS")
+    card = _card(tmp_path)
+    for side in v2.SIDES:
+        assert card["series_level_test"][side]["p_value"] == pytest.approx(.9 ** 40)
+        assert card["series_level_test"][side]["n_series"] == 40
+    assert card["success_check"]["PHASE2_SUCCESS"]
 
 
 def test_scorecard_rejects_an_invalid_cohort(tmp_path, monkeypatch, capsys, register):
-    register()
+    register(max_events_per_series_per_arm=2)
     _place(monkeypatch, capsys, tmp_path, [[fade("A", "S1"), fade("B", "S1")]])
     trader = v2.ForwardV2(tmp_path)
     a, b = trader.journal.entries
@@ -272,7 +303,7 @@ def test_scorecard_rejects_an_invalid_cohort(tmp_path, monkeypatch, capsys, regi
 def test_a_journal_with_entries_needs_an_intact_registration(tmp_path, monkeypatch, capsys, register):
     rule, _ = register()
     _place(monkeypatch, capsys, tmp_path, [[fade("A", "S1")]])
-    rule.write_text(rule.read_text().replace('"target_per_arm": 1100', '"target_per_arm": 1200'))
+    rule.write_text(rule.read_text().replace('"target_per_arm": 869', '"target_per_arm": 870'))
     for command in ("reconcile", "scorecard"):
         code, out, err = _run(monkeypatch, capsys, tmp_path, command, fake=client())
         assert (code, out) == (2, None) and "rule.json does not match" in err

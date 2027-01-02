@@ -10,7 +10,11 @@ holding entries requires an intact registration.
 
 Reused from v1: the entry record and strict journal (V1Entry, V1Journal), the
 settlement accounting (ForwardV1.settle: fees as booked at entry, nonbinary
-values refused) and the per-arm independent-events test (arm_statistics).
+values refused) and the per-arm independent-events test and bootstrap intervals
+(arm_statistics). The primary directional test is afgauntlet's
+series_capped_win_test at the rule's per-series cap; with a cap of 1 it stays
+exact however correlated events inside a series are
+(alphaforge-gauntlet/power/out/v2_dependence_power_2027-01-02.md).
 Reused from the v0 appendix: the reconcile loop and its failure handling.
 
 From alphaforge-prediction/:
@@ -41,7 +45,7 @@ from research.forward_v1 import ForwardV1, V1Entry, V1Journal, arm_statistics
 from research.paper_trader import SettlementRecord, order_to_journal_entry  # adds afgauntlet to sys.path
 from research.v0_appendix import exclusive_lock, fatal_stop, settle_resolved
 from signals.strategy import OpenMarket, PaperOrder, RuleSpec, extract_open_market, fee_dollars, select_orders
-from afgauntlet.binary import max_event_share
+from afgauntlet.binary import max_event_share, series_capped_win_test
 
 # Registration sets all three. None means forward v2 is not registered.
 PROTOCOL: Path | None = None
@@ -54,6 +58,7 @@ TIE_BREAK = "first_lexical_ticker"
 FORECAST_SHIFT = .03  # v1's forecast: q = max(0, p - .03) for a fade, min(1, p + .03) for a back
 SIZE_ASSUMPTION = "10 contracts at quoted side; depth unverified"
 SIDES = ("no", "yes")
+ALPHA = .025  # one-sided, per arm, as v1
 
 log = logging.getLogger("prediction.forward_v2")
 
@@ -170,6 +175,20 @@ def _arm(side: str, entries: list[V1Entry], pairs: list, complete: bool) -> dict
             "independent_events_test": arm_statistics(resolved, side, complete=complete)}
 
 
+def _series_test(side: str, entries: list[V1Entry], settled: dict[str, SettlementRecord],
+                 cap: int) -> dict[str, Any]:
+    """afgauntlet's exact series-capped test on one arm's settled events, in enrollment order.
+
+    Adverse outcome as in v1's arm_statistics: YES for a fade (fair p), NO for a back (fair 1 - p).
+    """
+    rows = [(e, settled[e.ticker]) for e in entries if e.side == side and e.ticker in settled]
+    fade = side == "no"
+    result = series_capped_win_test([e.implied_prob if fade else 1 - e.implied_prob for e, _ in rows],
+                                    [s.outcome_yes if fade else 1 - s.outcome_yes for _, s in rows],
+                                    [e.series_ticker for e, _ in rows], cap=cap)
+    return {**result, "cap": cap, "passes": result["p_value"] <= ALPHA}
+
+
 def scorecard(entries: list[V1Entry], settlements: list[SettlementRecord],
               params: CohortParams) -> dict[str, Any]:
     target, cap = params.target_per_arm, params.max_events_per_series_per_arm
@@ -190,26 +209,28 @@ def scorecard(entries: list[V1Entry], settlements: list[SettlementRecord],
     complete = len(pairs) == 2 * target
     arms = {side: _arm(side, entries, pairs, complete) for side in SIDES}
 
-    # ── SERIES-LEVEL TEST: not wired yet ─────────────────────────────────────
-    # The registered series-level test goes here, computed over `pairs` per arm.
-    # Until it is wired, a complete cohort reports SERIES_TEST_NOT_WIRED, never PASS.
-    series_level_test = None
+    # Series-level test, the primary directional test. Computed only at the
+    # complete endpoint, like v1's tail: no p-values while accumulating.
+    settled_by_ticker = {s.ticker: s for s in settlements}
+    series_level_test = ({side: _series_test(side, entries, settled_by_ticker, cap) for side in SIDES}
+                         if complete else None)
+    series_passes = bool(series_level_test) and all(t["passes"] for t in series_level_test.values())
 
     net = sum(s.net_pnl for s in settlements)
     independent = all(a["independent_events_test"]["passes"] for a in arms.values())
-    passed = bool(complete and series_level_test and series_level_test["passes"] and independent and net > 0)
-    status = ("INCOMPLETE" if not complete else "SERIES_TEST_NOT_WIRED" if series_level_test is None
-              else "PASS" if passed else "FAIL")
+    passed = bool(complete and series_passes and independent and net > 0)
+    status = "INCOMPLETE" if not complete else "PASS" if passed else "FAIL"
     return {
         "protocol_sha256": PROTOCOL_HASH, "rule_status": params.status, "status": status,
-        "inference_assumption": "independent events; one contract ticker per event",
+        "inference_assumption": ("different series independent; at most max_events_per_series_per_arm "
+                                 "events per series per arm (exact only at 1); one contract ticker per event"),
         "target_events_per_arm": target, "max_events_per_series_per_arm": cap,
         "counts": {"placed": len(entries), "settled": len(pairs), "open": len(entries) - len(pairs),
                    "distinct_series": len({e.series_ticker for e in entries})},
         "arms": arms, "series_level_test": series_level_test,
         "net_pnl": net, "net_pnl_2x_fee": sum(s.net_pnl_2x for s in settlements),
         "success_check": {"complete": complete, "independent_events_test_passes": independent,
-                          "series_level_test_wired": series_level_test is not None,
+                          "series_level_test_passes": series_passes,
                           "net_pnl_positive": net > 0, "PHASE2_SUCCESS": passed},
     }
 
