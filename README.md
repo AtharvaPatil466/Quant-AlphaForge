@@ -22,6 +22,7 @@ AlphaForge tests trading hypotheses on ten data substrates against pre-registere
 | 9 | SPY iron condors | 2026-05-26 | CLOSED FAILED | Entry VRP did not predict cycle P&L (correlation −0.015, required > 0). | [Verdict](alphaforge-options/research/PHASE1_VERDICT.md) |
 | 10 | Kalshi favorite–longshot bias, v0 | 2026-12-03 | consistent with FLB, not established (exact p 0.025–0.23 depending on sibling dependence) | Frozen at 123 settlements across 32 events. | [Correction](alphaforge-prediction/research/FORWARD_V0_CORRECTION_2026-12-03.md) |
 | 10 | Kalshi favorite–longshot bias, v1 | 2026-12-04 | INFEASIBLE AS REGISTERED | Its first-page sweep admits 9 events now and at most ~525 a year; it needs 1,500 per arm. | [Feasibility](alphaforge-prediction/research/V1_FEASIBILITY_2026-12-04.md) |
+| 10 | Kalshi favorite–longshot bias, v2 | 2027-01-02 | DRAFT, not registered | Sweeps every page and admits one event per series per arm, so its exact test stays valid when events in a series move together. Filing waits on a supply measurement from a host that reaches the Kalshi API. | [Draft](alphaforge-prediction/research/FORWARD_V2_DRAFT.md) · [Power](alphaforge-gauntlet/power/out/v2_dependence_power_2027-01-02.md) |
 
 No strategy is deployed. Equity execution remains halted.
 

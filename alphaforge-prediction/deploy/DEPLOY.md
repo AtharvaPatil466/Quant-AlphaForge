@@ -235,7 +235,7 @@ done before the start date.
 - [ ] **Start date.** The forward start date is named in the registration.
 - [ ] **Target N and stopping rule.** `target_per_arm` is fixed, with one analysis at completion and stated handling of void or unresolved events. No early looks.
 - [ ] **Sweep definition.** Every page, `page_size`, the cadence (`sweeps_per_day`), the per-series cap (`max_events_per_series_per_arm`) and the sibling tie-break are stated in the registration and match `forward_v2_rule.json`.
-- [ ] **Dependence.** The per-series cap and the effective-N assumption are stated, and the series-level test is wired into the marked spot in `forward_v2.scorecard` (until then a complete cohort reports `SERIES_TEST_NOT_WIRED`).
+- [ ] **Dependence.** The per-series cap and the effective-N assumption are stated. The scorecard's directional test is `afgauntlet.binary.series_capped_win_test` at the rule's cap, run only on a complete cohort; the draft uses one event per series ([draft registration](../research/FORWARD_V2_DRAFT.md)).
 - [ ] **Feasibility.** Supply and back-arm arrivals are measured with `research/feasibility/all_pages_supply.py` (two sweeps at least six hours apart) from the host that will run the cohort.
 - [ ] **Host and terms.** The host reaches the API (check above) and the owner has decided that collecting from it is acceptable under Kalshi's terms and local rules.
 - [ ] **Registration recorded.** The rule `status` no longer starts with `DRAFT`; `PROTOCOL`, `PROTOCOL_HASH` and `RULE_HASH` are set in `forward_v2.py`; `data/forward_v2/` is empty.
