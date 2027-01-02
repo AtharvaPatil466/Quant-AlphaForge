@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import pathlib
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 # Core modules whose contents define the statistical behaviour of the gauntlet.
 # version.py and __init__.py are deliberately excluded so re-exports / version

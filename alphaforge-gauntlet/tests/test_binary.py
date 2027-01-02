@@ -26,7 +26,8 @@ from afgauntlet.binary import (binary_mde, brier_score, bucket_edge_ci,
                                gate_calibration_gap, gate_edge_ci_excludes_zero,
                                gate_net_of_fee_edge,
                                grouped_zero_win_probability, log_loss,
-                               max_event_share, reliability_curve)
+                               max_event_share, reliability_curve,
+                               series_capped_win_test)
 
 # The FLB study's cent buckets.
 CENT_BINS = [0.0, 0.05, 0.15, 0.35, 0.65, 0.85, 0.95, 1.0]
@@ -344,3 +345,43 @@ def test_max_event_share():
     assert max_event_share(iter(["X"] * 3)) == ("X", 1.0)
     with pytest.raises(ValueError):
         max_event_share([])
+
+
+# ─── Series-capped exact test (v2 dependence) ────────────────────────────────
+
+def test_series_capped_win_test_keeps_first_events_per_series():
+    p = [.1, .2, .3, .05, .15]
+    y = [0, 1, 1, 0, 0]
+    series = ["A", "A", "B", "A", "C"]
+    res = series_capped_win_test(p, y, series)          # cap=1 keeps rows 0, 2, 4
+    assert (res["wins"], res["n_events"], res["n_series"], res["n_dropped"]) == (1, 3, 3, 2)
+    assert res["expected"] == pytest.approx(.1 + .3 + .15)
+    assert res["p_value"] == pytest.approx(fair_win_count_probability([.1, .3, .15], 1)[1])
+    res2 = series_capped_win_test(p, y, series, cap=2)   # keeps rows 0, 1, 2, 4
+    assert (res2["wins"], res2["n_events"], res2["n_dropped"]) == (2, 4, 1)
+    assert res2["p_value"] == pytest.approx(fair_win_count_probability([.1, .2, .3, .15], 2)[1])
+
+
+def test_series_capped_win_test_without_repeats_is_the_v1_test():
+    rng = np.random.default_rng(3)
+    p = rng.uniform(0, .15, size=60)
+    y = (rng.uniform(size=60) < p).astype(int)
+    res = series_capped_win_test(p, y, range(60))
+    assert res["n_dropped"] == 0
+    assert res["p_value"] == fair_win_count_probability(p, int(y.sum()))[1]
+    assert "series_capped_win_test" in afg.__all__ and afg.series_capped_win_test is series_capped_win_test
+
+
+@pytest.mark.parametrize("p, y, series, cap", [
+    ([.1, .2], [0, 1], ["A"], 1),            # series ids misaligned
+    ([.1, .2], [0], ["A", "B"], 1),          # outcomes misaligned
+    ([.1, .2], [0, 2], ["A", "B"], 1),       # outcome not 0/1
+    ([.1, 1.2], [0, 1], ["A", "B"], 1),      # probability outside [0, 1]
+    ([.1, .2], [0, 1], ["A", "B"], 0),       # cap below 1
+    ([.1, .2], [0, 1], ["A", "B"], 1.0),     # cap not an integer
+    ([.1, .2], [0, 1], ["A", "B"], True),    # bool is not a cap
+    ([], [], [], 1),                         # no events
+])
+def test_series_capped_win_test_rejects_bad_input(p, y, series, cap):
+    with pytest.raises(ValueError):
+        series_capped_win_test(p, y, series, cap=cap)

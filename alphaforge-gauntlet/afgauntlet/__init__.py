@@ -17,7 +17,8 @@ from .binary import (binary_mde, brier_score, bucket_edge_ci,
                      calibration_slope_intercept, fair_win_count_probability,
                      gate_calibration_gap, gate_edge_ci_excludes_zero,
                      gate_net_of_fee_edge, grouped_zero_win_probability,
-                     log_loss, max_event_share, reliability_curve)
+                     log_loss, max_event_share, reliability_curve,
+                     series_capped_win_test)
 from .bootstrap import (SharpeBootstrapCI, stationary_bootstrap_indices,
                         stationary_bootstrap_sharpe_ci)
 from .cross_val import PurgedEmbargoedKFold, cross_sectional_ic_cv
@@ -56,5 +57,5 @@ __all__ = [
     "gate_calibration_gap", "gate_edge_ci_excludes_zero",
     "gate_net_of_fee_edge",
     "fair_win_count_probability", "grouped_zero_win_probability",
-    "max_event_share",
+    "max_event_share", "series_capped_win_test",
 ]

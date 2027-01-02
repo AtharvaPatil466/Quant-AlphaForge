@@ -371,6 +371,54 @@ def max_event_share(event_ids: Iterable[Hashable]) -> tuple[Hashable, float]:
     return event, count / counts.total()
 
 
+def series_capped_win_test(probabilities, outcomes, series_ids,
+                           cap: int = 1) -> dict:
+    """Exact one-sided test that adverse wins fall short of fair, ``cap`` events per series.
+
+    One row per event, in enrollment order: ``probabilities`` holds the fair
+    probability of the adverse outcome (as for
+    :func:`fair_win_count_probability`), ``outcomes`` is 1 when that outcome
+    happened, and ``series_ids`` names each event's series. The first ``cap``
+    events of each series are kept and the rest dropped. The statistic is the
+    kept win count ``K``; the p-value is its exact Poisson-binomial lower tail
+    ``P(K <= wins)`` over the kept events.
+
+    With ``cap=1`` no two kept events share a series, so the p-value is exact
+    whenever series are independent of each other, however strongly the
+    events inside a series are correlated. With ``cap > 1`` it also assumes
+    independence inside a series; power/out/v2_dependence_power_2027-01-02.md
+    shows the size then exceeds alpha once the intra-series correlation is
+    positive.
+
+    Returns ``{wins, expected, n_events, n_series, n_dropped, p_value}``, where
+    ``expected`` is the kept fair sum, ``n_events`` the kept count and
+    ``n_series`` the number of distinct series. Raises ``ValueError`` on
+    misaligned or empty input, outcomes other than 0/1, probabilities outside
+    [0, 1], or a cap that is not an integer >= 1.
+    """
+    p = _unit_probabilities(probabilities, "series_capped_win_test")
+    y = np.asarray(outcomes, dtype=float)
+    ids = list(series_ids)
+    if y.shape != p.shape or len(ids) != p.size:
+        raise ValueError("probabilities, outcomes and series_ids must align")
+    if p.size == 0:
+        raise ValueError("no events")
+    if not np.all((y == 0.0) | (y == 1.0)):
+        raise ValueError("outcomes must be 0 or 1")
+    if isinstance(cap, bool) or not isinstance(cap, (int, np.integer)) or cap < 1:
+        raise ValueError(f"cap must be an integer >= 1, got {cap!r}")
+    seen: Counter = Counter()
+    keep = np.zeros(p.size, dtype=bool)
+    for i, series in enumerate(ids):
+        seen[series] += 1
+        keep[i] = seen[series] <= cap
+    wins = int(y[keep].sum())
+    _, tail = fair_win_count_probability(p[keep], wins)
+    return {"wins": wins, "expected": float(p[keep].sum()),
+            "n_events": int(keep.sum()), "n_series": len(seen),
+            "n_dropped": int(p.size - keep.sum()), "p_value": tail}
+
+
 # ─── Calibration-aware gate constructors ─────────────────────────────────────
 
 def gate_calibration_gap(predicted, outcomes, region_lo: float,
