@@ -31,7 +31,7 @@ single source of truth, with two kinds of evidence behind it:
 | `multiple_testing.py` | `hansen_spa_test`, `white_reality_check` |
 | `cross_val.py` | `PurgedEmbargoedKFold`, `cross_sectional_ic_cv` |
 | `gates.py` | composable gate constructors + `GauntletReport` (deploy-ready = AND of gates) |
-| `binary.py` | binary-outcome calibration: Brier, log-loss, reliability, `binary_mde`, calibration gates; exact adverse-win nulls (`fair_win_count_probability`, `grouped_zero_win_probability`) and `max_event_share`. Not in `source_hash()` |
+| `binary.py` | binary-outcome calibration: Brier, log-loss, reliability, `binary_mde`, calibration gates; exact adverse-win nulls (`fair_win_count_probability`, `grouped_zero_win_probability`), `max_event_share`, and `series_capped_win_test` (exact test on at most k events per series; see `power/out/v2_dependence_power_2027-01-02.md`). Not in `source_hash()` |
 | `version.py` | `source_hash()` for verdict pinning |
 
 ## The DSR-consistency finding
