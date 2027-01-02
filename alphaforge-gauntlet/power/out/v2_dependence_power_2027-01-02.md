@@ -8,14 +8,14 @@ DRAFT input for a v2 registration. Nothing here is registered. Synthetic outcome
 2. **Not the cluster-robust z.** It rejects too often even when events are independent: at cap 1 and ICC 0 its size was 0.030–0.042. Wins are rare (fair rates up to .15), so its variance estimate is smallest when wins are few, which is the rejection region. Uncapped, heavy concentration, ICC .20: 0.059.
 3. **Not the uncapped v1 test.** Under heavy concentration at N = 1,100 with baseline prices its size was 0.174 at ICC .05 and 0.338 at ICC .20.
 4. **Cap k = 1.** With the exact test, cap 2 keeps size ≤ 0.030 up to ICC 0.10 (mild) and 0.10 (heavy); cap 3 up to 0.05 and 0.02. ICC has not been measured, so a cap above 1 needs a measured upper bound on ICC first. A larger cap reduces the number of series needed; it does not raise power at a given N.
-5. **N per arm: 2,215 at the baseline price mix, re-derived from the measured mix before filing.** At cap 1, power depends on N and the price mix only. With the baseline mix (uniform over (0, .15]) power is 0.37 at 800, 0.49 at 1,100, 0.64 at 1,500: none of 800, 1,100, 1,500 reaches 80%. Eighty per cent needs about 2,215 events at that mix, 1,334 if prices sit in .10–.15, 4,662 if most are 1–3 cent longshots, and 1,089 only if every price is .15 (the v1 design point). The cohort's price mix was not measured; all_pages_supply.py reports only the median midpoint.
-6. **Distinct series: at least N per arm.** At cap 1 every event needs its own series: about 2,215 per arm at the baseline mix, and no fewer than 1,089 even if every price is .15. Series were not counted on 2026-12-04. `all_pages_supply.py measure` reports `distinct_series` per arm; compare it with the N the measured price mix needs before filing. December 4 gave 2,012 fade and 703 back events in total, before any series cap, so at the baseline mix neither arm could be filled by one sweep even if every event were its own series.
+5. **N per arm depends on which alternative is registered, and on the price mix.** At cap 1 power depends only on N, the price mix and the alternative; the table below gives exact values. At the baseline mix (uniform over (0, .15]) the relative alternative (true = 0.8 × fair) needs 2,215 events for 80% and 2,894 for 90% (power 0.34 at 800, 0.48 at 1,100, 0.65 at 1,500); the absolute alternative (true = max(0, fair − .03), v1's planning shift) needs 662 and 869 (power 0.87 at 800, 0.96 at 1,100, 0.99 at 1,500). The relative alternative is the more conservative: below .15 it keeps the true rate closer to fair (0.8p > p − .03), so it needs at least as many events for every mix and target. The two coincide when every price is .15 (1,089 for 80%, 1,424 for 90%). The absolute alternative also makes every event priced at .03 or below a certain loser, a strong claim for 1–3 cent longshots; that is why the 1/p-weighted mix needs the fewest events under it (648) and the most under the relative one (4,662). Register the N for the alternative actually registered, re-derived from the measured price mix; all_pages_supply.py reports only the median midpoint.
+6. **Distinct series: at least N per arm.** At cap 1 every event needs its own series. For 80% at the baseline mix that is 2,215 (relative), above both arms' December 4 totals, or 662 (absolute), within both arms' December 4 totals. December 4 gave 2,012 fade and 703 back events before any series cap. Series were not counted on 2026-12-04. `all_pages_supply.py measure` reports `distinct_series` per arm; compare it with the required N before filing.
 
-**Plain outcome.** At the baseline price mix no (k, N) in this grid gives both size ≤ 0.030 for ICC up to 0.20 and 80% power. Cap 1 holds size but reaches only 0.64 at N = 1,500; larger caps lose size control by ICC 0.20 and gain no power. Eighty per cent needs about 2,215 events from as many distinct series per arm, more than either arm's whole December 4 stock. A grid N works only with prices near the bucket edge: 1,500 if prices are in .10-.15 (power 0.86); 1,100 if prices are all at .15 (power 0.81). If an arm has fewer distinct series than its price mix needs, the remaining choices are a lower power target stated in advance, a cap of 2 with a measured ICC bound, or waiting for new series; at cap 1, new events in series already used add nothing.
+**Plain outcome at the baseline price mix.** Under the relative alternative no (k, N) in this grid gives both size ≤ 0.030 for ICC up to 0.20 and 80% power: cap 1 holds size but reaches 0.65 at N = 1,500, and larger caps lose size control by ICC 0.20 without gaining power. 80% needs 2,215 events from as many distinct series per arm, above both arms' December 4 totals. Under the absolute alternative, cap 1 with N = 800 gives size ≤ 0.030 for ICC up to 0.20 and power 0.87; 80% needs 662 events from as many distinct series, within both arms' December 4 totals. Which one applies is set by the alternative registered, not by the data. If an arm has fewer distinct series than N, the remaining choices are a lower power target stated in advance, a cap of 2 with a measured ICC bound, or waiting for new series; at cap 1, new events in series already used add nothing.
 
 ## Set-up
 
-- **Dependence.** Each series has one latent normal shock; an event wins (the adverse outcome: YES for a fade, NO for a back) iff √r·Z_series + √(1−r)·e_event < Φ⁻¹(π). Marginal win probability is exactly π: the fair price under the null, 0.8 × fair under the alternative. ICC = E[cov]/E[var] of two outcomes in one series with independently drawn prices, so a series of m events has design effect 1 + (m − 1)·ICC. The same r gives a slightly smaller ICC under the alternative (JSON `alt_icc`). Latent r by price mix (ICC .02 / .05 / .10 / .20): uniform 0.069 / 0.159 / 0.287 / 0.491; low 0.111 / 0.240 / 0.402 / 0.634; high 0.050 / 0.120 / 0.225 / 0.404; v1_point 0.046 / 0.111 / 0.210 / 0.385.
+- **Dependence.** Each series has one latent normal shock; an event wins (the adverse outcome: YES for a fade, NO for a back) iff √r·Z_series + √(1−r)·e_event < Φ⁻¹(π). Marginal win probability is exactly π: the fair price under the null; 0.8 × fair (relative) or max(0, fair − .03) (absolute) under the two alternatives. ICC = E[cov]/E[var] of two outcomes in one series with independently drawn prices, so a series of m events has design effect 1 + (m − 1)·ICC. The same r gives a slightly smaller ICC under the relative alternative (JSON `alt_icc`). Latent r by price mix (ICC .02 / .05 / .10 / .20): uniform 0.069 / 0.159 / 0.287 / 0.491; low 0.111 / 0.240 / 0.402 / 0.634; high 0.050 / 0.120 / 0.225 / 0.404; v1_point 0.046 / 0.111 / 0.210 / 0.385.
 - **Series sizes.** mild: geometric series sizes, mean 2 (many small series); heavy: Zipf sizes P(m) ~ m^-2 on 1..1000 (a few series hold a large share). Series enter in random order and each contributes min(size, k) events until N are admitted; N counts admitted events after the cap.
 - **Prices (fair adverse probability).** uniform: uniform on the 30 half-cent midpoints .005-.150 (baseline), mean 0.077; low: weight proportional to 1/p on the same grid (many 1-3 cent longshots), mean 0.038; high: uniform on .100-.150 (prices near the bucket edge), mean 0.125; v1_point: every event at .15 (the v1 design; reproduces its exact numbers), mean 0.150. The back arm is the mirror image (fair NO probability 1 − p < .15) and uses these tables with its own, also unmeasured, mix.
 - **Tests**, one-sided at α = .025 for wins below fair. *Exact*: Poisson-binomial lower tail assuming independent events; uncapped it is the v1 test (a), at cap k it is `series_capped_win_test(cap=k)` (c). *Cluster z* (b): Σ_g(W_g − E_g) / √Σ_g(W_g − E_g)² against the normal quantile.
@@ -94,18 +94,24 @@ Bold: above 0.030. Every N and price mix is in the JSON.
 | cap 10 | 0.02 | 0.00 | fails at 0 | fails at 0 |
 | uncapped | 0.02 | 0.00 | fails at 0 | fails at 0 |
 
-## Power at true = 0.8 × fair, exact test, cap 1
+## Power at cap 1 by alternative (exact)
 
-At cap 1 power does not depend on ICC or the series scenario. Simulated power (exact power at the expected price mix in parentheses), and the N from which exact power stays at or above 80% (first N reaching it in parentheses).
+Cap 1 keeps one event per series, so with independent series power is the Poisson-binomial tail at the alternative's true rates, evaluated at the fair-null critical count. It does not depend on ICC or the series scenario. Computed exactly, without simulation, for the expected composition (N × mix weights, rounded). N for a target: the N from which power never falls below it (first N reaching it in parentheses).
 
-| Price mix (mean) | N = 800 | N = 1,100 | N = 1,500 | N for 80% |
-|---|---:|---:|---:|---:|
-| uniform (0.077) | 0.369 (0.342) | 0.492 (0.484) | 0.640 (0.652) | 2,215 (2,101) |
-| low (0.038) | 0.180 (0.168) | 0.249 (0.267) | 0.336 (0.359) | 4,662 (4,434) |
-| high (0.125) | 0.575 (0.574) | 0.722 (0.713) | 0.859 (0.858) | 1,334 (1,274) |
-| v1_point (0.150) | 0.693 (0.691) | 0.809 (0.812) | 0.917 (0.916) | 1,089 (1,031) |
+| Price mix (mean) | Alternative | N = 800 | N = 1,100 | N = 1,500 | N for 80% | N for 90% |
+|---|---|---:|---:|---:|---:|---:|
+| uniform (0.077) | relative | 0.342 | 0.484 | 0.652 | 2,215 (2,101) | 2,894 (2,792) |
+| uniform (0.077) | absolute | 0.869 | 0.961 | 0.994 | 662 (623) | 869 (830) |
+| low (0.038) | relative | 0.168 | 0.267 | 0.359 | 4,662 (4,434) | 6,114 (5,887) |
+| low (0.038) | absolute | 0.894 | 0.979 | 0.997 | 648 (583) | 813 (747) |
+| high (0.125) | relative | 0.574 | 0.713 | 0.858 | 1,334 (1,274) | 1,754 (1,695) |
+| high (0.125) | absolute | 0.747 | 0.871 | 0.959 | 918 (865) | 1,205 (1,153) |
+| v1_point (0.150) | relative | 0.691 | 0.812 | 0.916 | 1,089 (1,031) | 1,424 (1,374) |
+| v1_point (0.150) | absolute | 0.691 | 0.812 | 0.916 | 1,089 (1,031) | 1,424 (1,374) |
 
-## Power at larger caps (baseline prices, N = 1,500, exact test)
+## Simulated power at larger caps, relative (true = 0.8 × fair)
+
+Baseline prices, N = 1,500, exact test.
 
 | Cap | mild ICC 0.00 | mild ICC 0.05 | mild ICC 0.20 | heavy ICC 0.00 | heavy ICC 0.05 | heavy ICC 0.20 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -116,20 +122,34 @@ At cap 1 power does not depend on ICC or the series scenario. Simulated power (e
 | cap 10 | 0.640 | 0.628 | 0.617† | 0.640 | 0.629† | 0.608† |
 | uncapped | 0.640 | 0.628 | 0.619† | 0.640 | 0.613† | 0.641† |
 
-†: size above 0.030 in that cell, so its rejection rate is not usable as power.
+## Simulated power at larger caps, absolute (true = max(0, fair − .03))
+
+Baseline prices, N = 1,500, exact test.
+
+| Cap | mild ICC 0.00 | mild ICC 0.05 | mild ICC 0.20 | heavy ICC 0.00 | heavy ICC 0.05 | heavy ICC 0.20 |
+|---|---:|---:|---:|---:|---:|---:|
+| cap 1 | 0.993 | 0.993 | 0.993 | 0.993 | 0.993 | 0.993 |
+| cap 2 | 0.993 | 0.992 | 0.990 | 0.993 | 0.993 | 0.992 |
+| cap 3 | 0.993 | 0.992 | 0.988† | 0.993 | 0.992 | 0.988† |
+| cap 5 | 0.993 | 0.991 | 0.986† | 0.993 | 0.991 | 0.983† |
+| cap 10 | 0.993 | 0.991 | 0.984† | 0.993 | 0.989† | 0.971† |
+| uncapped | 0.993 | 0.991 | 0.984† | 0.993 | 0.899† | 0.828† |
+
+†: size above 0.030 in that cell, so its rejection rate is not usable as power. Size does not depend on the alternative.
 
 ## Checks
 
 - v1 design (all prices .15, N = 1,500): exact critical count ≤ 197, size 0.02194, power 0.91646; the addendum gives ≤ 197, .02194, .91646. Simulated at cap 1: size 0.0208 ± 0.0010, power 0.9173 ± 0.0019.
-- Exact N for 80% at .15 vs .12: first 1,031, stable from 1,089; the Stage 3 memo gives 1,031 and 1,089.
-- Simulated cap-1 power against exact power at the expected price mix: largest gap 0.0266 across mixes and N. The expected mix fixes one critical count, while simulated cohorts vary in composition and average over the sawtooth of the discrete test, so power at the required N above can differ from simulated power by about that much.
-- tests/test_v2_dependence_power.py checks the vectorized exact CDF against `fair_win_count_probability` (to 1e-12), the ICC calibration against simulated pairs, and the simulated exact test against `series_capped_win_test`.
+- v1's .10 vs .07 at N = 1,500: ≤ 127, size 0.02438, power 0.98685; the addendum gives ≤ 127, .02438, .98685. Power stays above 80% from 742 and above 90% from 964; the Stage 3 memo gives 742 and 964.
+- Exact N at .15 vs .12: 80% first 1,031, stable from 1,089; 90% first 1,374, stable from 1,424. The Stage 3 memo gives 1,031 / 1,089 and 1,374 / 1,424.
+- Simulated cap-1 power against exact power at the expected price mix: largest gap 0.0266 (relative), 0.0136 (absolute) across mixes and N. The expected mix fixes one critical count, while simulated cohorts vary in composition and average over the sawtooth of the discrete test, so power at the required N above can differ from simulated power by about that much.
+- tests/test_v2_dependence_power.py checks the DFT and truncated-convolution CDFs against `fair_win_count_probability` and each other (to 1e-12), the ICC calibration against simulated pairs and the simulated exact test against `series_capped_win_test`, and pins the v1 and memo numbers above.
 
 ## Limits
 
 - Different series are assumed independent. A shock shared across series (one crypto move across BTC and ETH range series, one weather system across cities, one news event) is not modelled, and cap 1 does not protect against it. Clustering on a coarser unit would cut the number of clusters further.
 - One dependence shape: a probit random effect with prices drawn independently inside a series. Negative dependence, such as mutually exclusive events, would make the exact test conservative rather than liberal.
 - At cap 1 over the whole cohort a series contributes once, so the venue's number of series bounds N. Treating series × close window as the cluster would raise the count, but only if dependence dies out between windows, which is untested.
-- Price mix and series sizes are assumptions, not measurements. The alternative is relative (0.8 × fair), as in .15 vs .12. v1's forecast is an absolute 3-point shift; under an absolute shift low prices carry more signal and power would be higher. That case was not simulated.
+- Price mix and series sizes are assumptions, not measurements. The two alternatives bracket a wide range: relative (0.8 × fair) shrinks the effect with the price; absolute (fair − .03) keeps a 3-point effect at every price and makes events at or below .03 certain losers. A real effect may follow neither.
 - The 0.030 tolerance is a choice; the JSON has every raw size.
-- Runtime 218 s.
+- Runtime 329 s.

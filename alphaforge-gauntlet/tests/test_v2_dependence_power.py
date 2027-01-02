@@ -17,6 +17,16 @@ def test_pb_cdf_matches_afgauntlet():
             assert cdf[k] == pytest.approx(fair_win_count_probability(probs, k)[1], abs=1e-12)
 
 
+def test_lower_cdf_matches_dft_cdf():
+    rng = np.random.default_rng(2)
+    for n in (5, 90, 700):
+        counts = np.bincount(rng.integers(0, 30, n), minlength=30)
+        for probs in (v2.HALF_CENTS, v2.true_rates(v2.HALF_CENTS, "absolute")):
+            upto = int(np.ceil(counts @ v2.HALF_CENTS))
+            assert v2.lower_cdf(counts, probs, upto) == pytest.approx(
+                v2.pb_cdf(counts, probs)[0][: upto + 1], abs=1e-12)
+
+
 def test_assign_series_caps_and_fills():
     sizes = np.array([[3, 1, 4, 2, 5, 9, 1, 1, 1, 1]])
     ser, taken = v2.assign_series(sizes, 2, 6)
@@ -47,8 +57,26 @@ def test_latent_correlation_hits_outcome_icc(icc):
 
 def test_expected_mix_power_reproduces_v1():
     assert v2.exact_power([0.15], [1.0], 1500) == pytest.approx((197, 0.02194, 0.91646), abs=5e-6)
-    assert v2.required_n([0.15], [1.0]) == {"first": 1031, "stable": 1089, "n_max": 8000}
+    # Stage 3 memo, .15 vs .12: 80% first 1,031 / stable 1,089; 90% first 1,374 / stable 1,424.
+    assert v2.required_n([0.15], [1.0]) == {"80": {"first": 1031, "stable": 1089},
+                                            "90": {"first": 1374, "stable": 1424}}
     assert v2.expected_counts([0.5, 0.3, 0.2], 7).tolist() == [4, 2, 1]
+
+
+def test_absolute_alternative_reproduces_v1_planning_numbers():
+    # v1 addendum, .10 vs .07 at N = 1,500: critical count <= 127, size .02438, power .98685.
+    assert v2.exact_power([0.10], [1.0], 1500, "absolute") == pytest.approx(
+        (127, 0.02438, 0.98685), abs=5e-6)
+    # Stage 3 memo: .10 vs .07 stays above 80% from 742 events and above 90% from 964.
+    req = v2.required_n([0.10], [1.0], "absolute")
+    assert (req["80"]["stable"], req["90"]["stable"]) == (742, 964)
+    # At .15 the absolute and relative alternatives coincide (.12).
+    assert v2.exact_power([0.15], [1.0], 1100, "absolute") == v2.exact_power([0.15], [1.0], 1100)
+    # Prices at or below the shift can never win under the absolute alternative.
+    assert v2.true_rates([0.02, 0.03, 0.10], "absolute") == pytest.approx([0.0, 0.0, 0.07])
+    assert np.isneginf(v2.thresholds([0.0])[0])
+    with pytest.raises(ValueError):
+        v2.true_rates([0.1], "bogus")
 
 
 def test_simulated_pb_matches_series_capped_win_test():
@@ -79,4 +107,8 @@ def test_small_run_size_behaviour():
     assert hits[pb, 0, heavy, uncapped, 1] / 400 > 0.15
     # The alternative is rejected more often than the null, and uncapping uses fewer series.
     assert np.all(hits[pb, 1, :, 0, :] > hits[pb, 0, :, 0, :])
+    # Shared draws: p - .03 <= 0.8 p below .15, so absolute wins are a subset of relative ones
+    # and the exact test rejects every cohort the relative case rejects.
+    rel, ab = v2.ALTERNATIVES.index("relative") + 1, v2.ALTERNATIVES.index("absolute") + 1
+    assert np.all(hits[pb, ab] >= hits[pb, rel])
     assert struct[heavy, uncapped, 0] < struct[heavy, 0, 0] == 300 * 400

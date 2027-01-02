@@ -8,7 +8,8 @@ are independent, and every event in a series shares one latent normal shock
     sqrt(r) * Z_g + sqrt(1 - r) * e_i < Phi^-1(pi_i),
 
 so its marginal win probability is exactly pi_i: the fair price under the
-null, 0.8 x the fair price under the alternative. r is set so the outcome
+null; under the alternatives, 0.8 x fair (relative) or max(0, fair - .03)
+(absolute, v1's planning shift). r is set so the outcome
 ICC, E[cov(y_i, y_j)] / E[var(y_i)] for two events of one series with prices
 drawn independently, equals the target; with that definition a series of m
 events has design effect 1 + (m - 1) ICC.
@@ -48,7 +49,10 @@ from afgauntlet.deflated import _norm_cdf, _norm_inv  # noqa: E402
 
 ALPHA = 0.025
 Z_CRIT = _norm_inv(1.0 - ALPHA)
-RATIO = 0.8                     # true win rate = 0.8 x fair (memo: .15 vs .12)
+RATIO = 0.8                     # relative: true win rate = 0.8 x fair (memo: .15 vs .12)
+ABS_SHIFT = 0.03                # absolute: true = max(0, fair - .03) (v1: .15/.12, .10/.07)
+ALTERNATIVES = ("relative", "absolute")
+POWER_TARGETS = (0.80, 0.90)
 ICCS = (0.0, 0.02, 0.05, 0.10, 0.20)
 CAPS = (1, 2, 3, 5, 10, None)   # None = uncapped
 NS = (800, 1100, 1500)
@@ -95,7 +99,18 @@ def stream_seed(label: str) -> int:
 # ─── Dependence calibration ──────────────────────────────────────────────────
 
 def thresholds(probabilities) -> np.ndarray:
-    return np.array([_norm_inv(float(q)) for q in probabilities])
+    """Latent cut-offs Phi^-1(q); -inf for q = 0, an event that cannot win."""
+    return np.array([-math.inf if q == 0 else _norm_inv(float(q)) for q in probabilities])
+
+
+def true_rates(levels, alternative: str) -> np.ndarray:
+    """True win probabilities under the named alternative."""
+    levels = np.asarray(levels, dtype=float)
+    if alternative == "relative":
+        return RATIO * levels
+    if alternative == "absolute":
+        return np.clip(levels - ABS_SHIFT, 0.0, None)
+    raise ValueError(f"unknown alternative {alternative!r}")
 
 
 def outcome_icc(levels, weights, r: float, ratio: float = 1.0) -> float:
@@ -190,7 +205,7 @@ def _block(levels, weights, n, b, rng, latent_r, hits, struct):
                          minlength=b * len(levels)).reshape(b, -1)
     cdf = pb_cdf(counts, levels)
     p = levels[lev]
-    thresh = (thresholds(levels)[lev], thresholds(RATIO * levels)[lev])
+    thresh = [thresholds(levels)[lev]] + [thresholds(true_rates(levels, a))[lev] for a in ALTERNATIVES]
     offsets = n * np.arange(b)[:, None]
     for si, scenario in enumerate(SCENARIOS):
         sizes = draw_sizes(scenario, rng, (b, n))
@@ -205,10 +220,11 @@ def _block(levels, weights, n, b, rng, latent_r, hits, struct):
 
 
 def simulate(levels, weights, n: int, n_mc: int, label: str, latent_r):
-    """Rejection counts, shape (test, hypothesis [null, alt], scenario, cap, ICC),
-    and summed structure stats, shape (scenario, cap, 3)."""
+    """Rejection counts, shape (test, hypothesis [null, *ALTERNATIVES], scenario,
+    cap, ICC), and summed structure stats, shape (scenario, cap, 3)."""
     levels, weights = np.asarray(levels, dtype=float), np.asarray(weights, dtype=float)
-    hits = np.zeros((len(TESTS), 2, len(SCENARIOS), len(CAPS), len(latent_r)), dtype=np.int64)
+    hits = np.zeros((len(TESTS), 1 + len(ALTERNATIVES), len(SCENARIOS), len(CAPS), len(latent_r)),
+                    dtype=np.int64)
     struct = np.zeros((len(SCENARIOS), len(CAPS), 3))
     for start in range(0, n_mc, BLOCK):
         rng = np.random.default_rng(stream_seed(f"{label}/block{start // BLOCK}"))
@@ -226,39 +242,73 @@ def expected_counts(weights, n: int) -> np.ndarray:
     return counts
 
 
-def exact_power(levels, weights, n: int):
-    """(critical count, size, power) of the exact test at the expected price mix."""
+_LOG_FACT = np.concatenate([[0.0], np.cumsum(np.log(np.arange(1, 20_001)))])
+
+
+def lower_cdf(counts, probabilities, upto: int) -> np.ndarray:
+    """P(K <= x) for x = 0..upto, K a sum of independent Binomial(counts_l, probabilities_l).
+
+    Convolves the binomial pmfs truncated at `upto`, which is exact for those
+    x and far cheaper than the full DFT when only the lower tail is needed.
+    """
+    pmf = np.zeros(upto + 1)
+    pmf[0] = 1.0
+    for c, q in zip(np.asarray(counts, dtype=np.int64), probabilities):
+        if c == 0 or q == 0.0:
+            continue
+        x = np.arange(min(c, upto) + 1)
+        log_pmf = (_LOG_FACT[c] - _LOG_FACT[x] - _LOG_FACT[c - x]
+                   + x * math.log(q) + (c - x) * math.log1p(-q))
+        pmf = np.convolve(pmf, np.exp(log_pmf))[: upto + 1]
+    return np.minimum(np.cumsum(pmf), 1.0)
+
+
+def exact_power(levels, weights, n: int, alternative: str = "relative"):
+    """(critical count, size, power) of the exact test at the expected price mix.
+
+    Exact for that composition: the fair-null critical count, then the
+    Poisson-binomial tail at the alternative's true rates.
+    """
     levels = np.asarray(levels, dtype=float)
     counts = expected_counts(weights, n)
-    null = pb_cdf(counts, levels)[0]
+    # The critical count lies below the null mean, so the tail up to it suffices.
+    null = lower_cdf(counts, levels, int(math.ceil(counts @ levels)))
     crit = int(np.searchsorted(null, ALPHA, side="right")) - 1
     if crit < 0:
         return crit, 0.0, 0.0
-    return crit, float(null[crit]), float(pb_cdf(counts, RATIO * levels)[0][crit])
+    alt = lower_cdf(counts, true_rates(levels, alternative), crit)
+    return crit, float(null[crit]), float(alt[crit])
 
 
-def required_n(levels, weights, n_max: int = 8000, coarse: int = 50) -> dict:
-    """First N reaching POWER_TARGET, and the N from which power never falls below it.
+def required_n(levels, weights, alternative: str = "relative", n_max: int = 20_000,
+               coarse: int = 50) -> dict:
+    """Per power target: first N reaching it, and the N from which power never falls below it.
 
-    Scans every N between the last coarse-grid N with power below .70 and the
-    first with power at least .90.
+    Scans every N between the last coarse-grid N with power 20 points below the
+    lowest target and the first with power halfway from the highest target to 1.
     """
-    # Assumes the exact-test sawtooth never swings power by 10 points; scan every
-    # N up to n_max instead if a design ever comes close to that.
+    # Assumes power never moves 5 points between neighbouring N once it is above
+    # .95 (the step there is about P_alt(K = crit) < .03 for these designs).
     def power(n):
-        return exact_power(levels, weights, int(n))[2]
+        return exact_power(levels, weights, int(n), alternative)[2]
 
+    top = max(POWER_TARGETS) + min(0.1, (1.0 - max(POWER_TARGETS)) / 2)
     grid = np.arange(coarse, n_max + 1, coarse)
     rough = np.array([power(n) for n in grid])
-    lo = int(grid[rough < POWER_TARGET - 0.1][-1]) if np.any(rough < POWER_TARGET - 0.1) else 1
-    above = np.flatnonzero(rough >= POWER_TARGET + 0.1)
+    low = rough < min(POWER_TARGETS) - 0.2
+    above = np.flatnonzero(rough >= top)
     if above.size == 0:
-        return {"first": None, "stable": None, "n_max": n_max}
-    fine = np.arange(lo, int(grid[above[0]]) + 1)
-    ok = np.array([power(n) >= POWER_TARGET for n in fine])
-    below = np.flatnonzero(~ok)
-    return {"first": int(fine[np.argmax(ok)]),
-            "stable": int(fine[below[-1] + 1]) if below.size else int(fine[0]), "n_max": n_max}
+        return {f"{t * 100:.0f}": {"first": None, "stable": None} for t in POWER_TARGETS}
+    fine = np.arange(int(grid[low][-1]) if low.any() else 1, int(grid[above[0]]) + 1)
+    fine_power = np.array([power(n) for n in fine])
+    out = {}
+    for target in POWER_TARGETS:
+        ok = fine_power >= target
+        below = np.flatnonzero(~ok)
+        out[f"{target * 100:.0f}"] = {
+            "first": int(fine[np.argmax(ok)]),
+            "stable": int(fine[below[-1] + 1]) if below.size else int(fine[0])}
+    return out
 
 
 # ─── Summary ─────────────────────────────────────────────────────────────────
@@ -279,11 +329,13 @@ def summarize_run(mix: str, n: int, n_mc: int, latent_r, hits, struct) -> dict:
             for ii, icc in enumerate(ICCS):
                 design_effect = 1.0 + icc * (m2 - 1.0)
                 for ti, test in enumerate(TESTS):
-                    size, power = (float(hits[ti, h, si, ci, ii]) / n_mc for h in (0, 1))
+                    size, power, power_abs = (float(hits[ti, h, si, ci, ii]) / n_mc for h in (0, 1, 2))
                     cells.append({
                         "scenario": scenario, "cap": _cap_name(cap), "icc": icc, "test": test,
                         "size": size, "size_se": math.sqrt(size * (1 - size) / n_mc),
                         "power": power, "power_se": math.sqrt(power * (1 - power) / n_mc),
+                        "power_absolute": power_abs,
+                        "power_absolute_se": math.sqrt(power_abs * (1 - power_abs) / n_mc),
                         "mean_series": series, "design_effect": design_effect,
                         "effective_n": n / design_effect})
     return {"price_mix": mix, "n": n, "n_mc": n_mc, "latent_r": list(latent_r),
@@ -324,17 +376,23 @@ def main(argv=None) -> int:
             hits, struct = simulate(levels, weights, n, args.n_mc, f"{SEED_PREFIX}/{mix}/{n}", latent_r)
             runs.append(summarize_run(mix, n, args.n_mc, latent_r, hits, struct))
             print(f"{mix} N={n} done after {time.time() - started:.0f}s", flush=True)
-        required[mix] = required_n(levels, weights)
-        exact[mix] = {str(n): dict(zip(("critical_count", "size", "power"),
-                                       exact_power(levels, weights, n))) for n in NS}
+        required[mix] = {a: required_n(levels, weights, a) for a in ALTERNATIVES}
+        exact[mix] = {a: {str(n): dict(zip(("critical_count", "size", "power"),
+                                           exact_power(levels, weights, n, a))) for n in NS}
+                      for a in ALTERNATIVES}
+    v1_10 = {"n1500": dict(zip(("critical_count", "size", "power"),
+                               exact_power([0.10], [1.0], 1500, "absolute"))),
+             "required": required_n([0.10], [1.0], "absolute")}
     result = {
         "tag": args.tag, "seed_prefix": SEED_PREFIX, "n_mc": args.n_mc, "block": BLOCK,
-        "alpha": ALPHA, "ratio": RATIO, "size_tol": SIZE_TOL, "power_target": POWER_TARGET,
+        "alpha": ALPHA, "ratio": RATIO, "abs_shift": ABS_SHIFT, "alternatives": list(ALTERNATIVES),
+        "size_tol": SIZE_TOL, "power_target": POWER_TARGET, "power_targets": list(POWER_TARGETS),
         "iccs": list(ICCS), "caps": [_cap_name(c) for c in CAPS], "ns": list(NS),
         "scenarios": SCENARIO_NOTES,
         "price_mixes": {m: {"levels": lv.tolist(), "weights": w.tolist(), "mean": float(lv @ w),
                             "note": PRICE_NOTES[m]} for m, (lv, w) in PRICE_MIXES.items()},
         "required_n_cap1": required, "exact_power_cap1_expected_mix": exact,
+        "check_v1_10_vs_07": v1_10,
         "runs": runs, "runtime_seconds": round(time.time() - started),
     }
     out = HERE / "out" / f"v2_dependence_power_{args.tag}"
@@ -380,41 +438,65 @@ def _facts(r) -> dict:
         "tol": {(t, cap, s): tolerated_icc(runs, t, cap, s)
                 for t in TESTS for cap in CAPS for s in SCENARIOS},
         "power1": power1,
-        "base_reaches": [n for n in NS if power1[BASE][n]["power"] >= POWER_TARGET],
-        "req": {m: r["required_n_cap1"][m]["stable"] for m in PRICE_MIXES},
+        "exact": r["exact_power_cap1_expected_mix"],
+        "base_reaches": {a: [n for n in NS if r["exact_power_cap1_expected_mix"][BASE][a][str(n)]["power"]
+                             >= POWER_TARGET] for a in ALTERNATIVES},
+        "req": {m: {a: {t: r["required_n_cap1"][m][a][t]["stable"] for t in ("80", "90")}
+                    for a in ALTERNATIVES} for m in PRICE_MIXES},
     }
 
 
+ALT_LABEL = {"relative": "relative (true = 0.8 × fair)",
+             "absolute": "absolute (true = max(0, fair − .03))"}
+DEC4_STOCK = (("fade", 2012), ("back", 703))
+
+
+def _exact_power(x, mix, alt, n) -> float:
+    return x["exact"][mix][alt][str(n)]["power"]
+
+
+def _stock(n) -> str:
+    """How an event requirement compares with the December 4 totals per arm."""
+    fits = [arm for arm, total in DEC4_STOCK if n <= total]
+    if len(fits) == len(DEC4_STOCK):
+        return "within both arms' December 4 totals"
+    if fits:
+        return f"within the {fits[0]} arm's December 4 total only"
+    return "above both arms' December 4 totals"
+
+
+def _outcome_for(x, alt) -> str:
+    req = x["req"][BASE][alt]["80"]
+    hit = x["base_reaches"][alt]
+    if hit:
+        return (f"Under the {alt} alternative, cap 1 with N = {hit[0]:,} gives size ≤ {SIZE_TOL:.3f} for "
+                f"ICC up to {ICCS[-1]:.2f} and power {_f(_exact_power(x, BASE, alt, hit[0]), 2)}; 80% "
+                f"needs {_n(req)} events from as many distinct series, {_stock(req)}.")
+    return (f"Under the {alt} alternative no (k, N) in this grid gives both size ≤ {SIZE_TOL:.3f} for ICC "
+            f"up to {ICCS[-1]:.2f} and 80% power: cap 1 holds size but reaches "
+            f"{_f(_exact_power(x, BASE, alt, NS[-1]), 2)} at N = {NS[-1]:,}, and larger caps lose size "
+            f"control by ICC {ICCS[-1]:.2f} without gaining power. 80% needs {_n(req)} events from as many "
+            f"distinct series per arm, {_stock(req)}.")
+
+
 def _plain_outcome(x) -> str:
-    base = x["power1"][BASE]
-    works = []
-    for m in PRICE_MIXES:
-        hit = [n for n in NS if x["power1"][m][n]["power"] >= POWER_TARGET]
-        if m != BASE and hit:
-            works.append(f"{hit[0]:,} if prices are {MIX_SHORT[m]} "
-                         f"(power {_f(x['power1'][m][hit[0]]['power'], 2)})")
-    if x["base_reaches"]:
-        head = (f"At the baseline price mix, cap 1 with N = {x['base_reaches'][0]:,} gives size "
-                f"≤ {SIZE_TOL:.3f} for ICC up to {ICCS[-1]:.2f} and 80% power.")
-    else:
-        head = (f"At the baseline price mix no (k, N) in this grid gives both size ≤ {SIZE_TOL:.3f} for "
-                f"ICC up to {ICCS[-1]:.2f} and 80% power. Cap 1 holds size but reaches only "
-                f"{_f(base[NS[-1]]['power'], 2)} at N = {NS[-1]:,}; larger caps lose size control by "
-                f"ICC {ICCS[-1]:.2f} and gain no power. Eighty per cent needs about {_n(x['req'][BASE])} events from as many "
-                "distinct series per arm, more than either arm's whole December 4 stock.")
-    tail = (" A grid N works only with prices near the bucket edge: " + "; ".join(works) + "."
-            if works else "")
-    return (f"**Plain outcome.** {head}{tail} If an arm has fewer distinct series than its price mix "
-            "needs, the remaining choices are a lower power target stated in advance, a cap of 2 with "
-            "a measured ICC bound, or waiting for new series; at cap 1, new events in series already "
-            "used add nothing.")
+    return ("**Plain outcome at the baseline price mix.** "
+            + " ".join(_outcome_for(x, a) for a in ALTERNATIVES)
+            + " Which one applies is set by the alternative registered, not by the data. If an arm has "
+            "fewer distinct series than N, the remaining choices are a lower power target stated in "
+            "advance, a cap of 2 with a measured ICC bound, or waiting for new series; at cap 1, new "
+            "events in series already used add nothing.")
 
 
 def _recommendation(r, x) -> list:
     tol = x["tol"]
-    base_power = ", ".join(f"{_f(x['power1'][BASE][n]['power'], 2)} at {n:,}" for n in NS)
-    reach = ("none of " + ", ".join(f"{n:,}" for n in NS) + " reaches 80%"
-             if not x["base_reaches"] else f"{x['base_reaches'][0]:,} is the first grid N to reach 80%")
+    req = x["req"]
+    rel_conservative = all(req[m]["relative"][t] >= req[m]["absolute"][t]
+                           for m in PRICE_MIXES for t in ("80", "90"))
+
+    def grid_power(alt):
+        return ", ".join(f"{_f(_exact_power(x, BASE, alt, n), 2)} at {n:,}" for n in NS)
+
     se = math.sqrt(ALPHA * (1 - ALPHA) / r["n_mc"])
     return [
         "## Recommendation", "",
@@ -436,20 +518,30 @@ def _recommendation(r, x) -> list:
         f"{_icc(tol['pb', 3, 'mild'])} and {_icc(tol['pb', 3, 'heavy'])}. ICC has not been measured, "
         "so a cap above 1 needs a measured upper bound on ICC first. A larger cap reduces the number "
         "of series needed; it does not raise power at a given N.",
-        f"5. **N per arm: {_n(x['req'][BASE])} at the baseline price mix, re-derived from the measured "
-        "mix before filing.** At cap 1, power depends on N and the "
-        "price mix only. With the baseline mix (uniform over (0, .15]) power is "
-        f"{base_power}: {reach}. Eighty per cent needs about {_n(x['req'][BASE])} events at that mix, "
-        f"{_n(x['req']['high'])} if prices sit in .10–.15, {_n(x['req']['low'])} if most are 1–3 cent "
-        f"longshots, and {_n(x['req']['v1_point'])} only if every price is .15 (the v1 design point). "
-        "The cohort's price mix was not measured; all_pages_supply.py reports only the median midpoint.",
-        "6. **Distinct series: at least N per arm.** At cap 1 every event needs its own series: "
-        f"about {_n(x['req'][BASE])} per arm at the baseline mix, and no fewer than "
-        f"{_n(x['req']['v1_point'])} even if every price is .15. "
-        "Series were not counted on 2026-12-04. `all_pages_supply.py measure` reports "
-        "`distinct_series` per arm; compare it with the N the measured price mix needs before filing. "
-        "December 4 gave 2,012 fade and 703 back events in total, before any series cap, so at the "
-        "baseline mix neither arm could be filled by one sweep even if every event were its own series.",
+        "5. **N per arm depends on which alternative is registered, and on the price mix.** At cap 1 "
+        "power depends only on N, the price mix and the alternative; the table below gives exact "
+        "values. At the baseline mix (uniform over (0, .15]) the relative alternative (true = 0.8 × "
+        f"fair) needs {_n(req[BASE]['relative']['80'])} events for 80% and "
+        f"{_n(req[BASE]['relative']['90'])} for 90% (power {grid_power('relative')}); the absolute "
+        "alternative (true = max(0, fair − .03), v1's planning shift) needs "
+        f"{_n(req[BASE]['absolute']['80'])} and {_n(req[BASE]['absolute']['90'])} (power "
+        f"{grid_power('absolute')}). "
+        + ("The relative alternative is the more conservative: below .15 it keeps the true rate closer "
+           "to fair (0.8p > p − .03), so it needs at least as many events for every mix and target. "
+           if rel_conservative else "Neither alternative is uniformly more conservative here. ")
+        + f"The two coincide when every price is .15 ({_n(req['v1_point']['relative']['80'])} for 80%, "
+        f"{_n(req['v1_point']['relative']['90'])} for 90%). The absolute alternative also makes every "
+        "event priced at .03 or below a certain loser, a strong claim for 1–3 cent longshots; that is "
+        "why the 1/p-weighted mix needs the fewest events under it "
+        f"({_n(req['low']['absolute']['80'])}) and the most under the relative one "
+        f"({_n(req['low']['relative']['80'])}). Register the N for the alternative actually registered, "
+        "re-derived from the measured price mix; all_pages_supply.py reports only the median midpoint.",
+        "6. **Distinct series: at least N per arm.** At cap 1 every event needs its own series. For 80% "
+        f"at the baseline mix that is {_n(req[BASE]['relative']['80'])} (relative), "
+        f"{_stock(req[BASE]['relative']['80'])}, or {_n(req[BASE]['absolute']['80'])} (absolute), "
+        f"{_stock(req[BASE]['absolute']['80'])}. December 4 gave 2,012 fade and 703 back events "
+        "before any series cap. Series were not counted on 2026-12-04. `all_pages_supply.py measure` "
+        "reports `distinct_series` per arm; compare it with the required N before filing.",
         "",
         _plain_outcome(x), "",
     ]
@@ -459,10 +551,10 @@ def _setup(r) -> list:
     L = ["## Set-up", "",
          "- **Dependence.** Each series has one latent normal shock; an event wins (the adverse "
          "outcome: YES for a fade, NO for a back) iff √r·Z_series + √(1−r)·e_event < Φ⁻¹(π). "
-         "Marginal win probability is exactly π: the fair price under the null, 0.8 × fair under the "
-         "alternative. ICC = E[cov]/E[var] of two outcomes in one series with independently drawn "
+         "Marginal win probability is exactly π: the fair price under the null; 0.8 × fair "
+         "(relative) or max(0, fair − .03) (absolute) under the two alternatives. ICC = E[cov]/E[var] of two outcomes in one series with independently drawn "
          "prices, so a series of m events has design effect 1 + (m − 1)·ICC. The same r gives a "
-         "slightly smaller ICC under the alternative (JSON `alt_icc`). Latent r by price mix "
+         "slightly smaller ICC under the relative alternative (JSON `alt_icc`). Latent r by price mix "
          "(ICC .02 / .05 / .10 / .20): "
          + "; ".join(f"{m} " + " / ".join(_f(x, 3) for x in next(
              run["latent_r"] for run in r["runs"] if run["price_mix"] == m)[1:]) for m in PRICE_MIXES) + ".",
@@ -529,49 +621,67 @@ def _size_tables(r) -> list:
 
 
 def _power_tables(r, x) -> list:
-    L = ["## Power at true = 0.8 × fair, exact test, cap 1", "",
-         "At cap 1 power does not depend on ICC or the series scenario. Simulated power "
-         "(exact power at the expected price mix in parentheses), and the N from which exact power "
-         "stays at or above 80% (first N reaching it in parentheses).", "",
-         "| Price mix (mean) | " + " | ".join(f"N = {n:,}" for n in NS) + " | N for 80% |",
-         "|---|" + "---:|" * (len(NS) + 1)]
+    L = ["## Power at cap 1 by alternative (exact)", "",
+         "Cap 1 keeps one event per series, so with independent series power is the Poisson-binomial "
+         "tail at the alternative's true rates, evaluated at the fair-null critical count. It does not "
+         "depend on ICC or the series scenario. Computed exactly, without simulation, for the expected "
+         "composition (N × mix weights, rounded). N for a target: the N from which power never falls "
+         "below it (first N reaching it in parentheses).", "",
+         "| Price mix (mean) | Alternative | " + " | ".join(f"N = {n:,}" for n in NS)
+         + " | N for 80% | N for 90% |",
+         "|---|---|" + "---:|" * (len(NS) + 2)]
     for m, p in r["price_mixes"].items():
-        req = r["required_n_cap1"][m]
-        L.append(f"| {m} ({_f(p['mean'])}) | " + " | ".join(
-            f"{_f(x['power1'][m][n]['power'])} ({_f(r['exact_power_cap1_expected_mix'][m][str(n)]['power'])})"
-            for n in NS) + f" | {_n(req['stable'])} ({_n(req['first'])}) |")
-    L += ["", "## Power at larger caps (baseline prices, N = 1,500, exact test)", "",
-          "| Cap | " + " | ".join(f"{s} ICC {i:.2f}" for s in SCENARIOS for i in (0.0, 0.05, 0.20)) + " |",
-          "|---|" + "---:|" * (len(SCENARIOS) * 3)]
-    for cap in CAPS:
-        vals = [cell(r["runs"], BASE, 1500, s, cap, i, "pb") for s in SCENARIOS for i in (0.0, 0.05, 0.20)]
-        L.append(f"| {CAP_LABEL[_cap_name(cap)]} | " + " | ".join(
-            _f(c["power"]) + ("†" if c["size"] > SIZE_TOL else "") for c in vals) + " |")
+        for a in ALTERNATIVES:
+            req = r["required_n_cap1"][m][a]
+            L.append(f"| {m} ({_f(p['mean'])}) | {a} | "
+                     + " | ".join(_f(_exact_power(x, m, a, n)) for n in NS) + " | "
+                     + " | ".join(f"{_n(req[t]['stable'])} ({_n(req[t]['first'])})" for t in ("80", "90"))
+                     + " |")
+    for a, key in zip(ALTERNATIVES, ("power", "power_absolute")):
+        L += ["", f"## Simulated power at larger caps, {ALT_LABEL[a]}", "",
+              "Baseline prices, N = 1,500, exact test.", "",
+              "| Cap | " + " | ".join(f"{s} ICC {i:.2f}" for s in SCENARIOS for i in (0.0, 0.05, 0.20))
+              + " |",
+              "|---|" + "---:|" * (len(SCENARIOS) * 3)]
+        for cap in CAPS:
+            vals = [cell(r["runs"], BASE, 1500, s, cap, i, "pb")
+                    for s in SCENARIOS for i in (0.0, 0.05, 0.20)]
+            L.append(f"| {CAP_LABEL[_cap_name(cap)]} | " + " | ".join(
+                _f(c[key]) + ("†" if c["size"] > SIZE_TOL else "") for c in vals) + " |")
     return L + ["", f"†: size above {SIZE_TOL:.3f} in that cell, so its rejection rate is not usable "
-                "as power.", ""]
+                "as power. Size does not depend on the alternative.", ""]
 
 
 def _checks(r, x) -> list:
-    e = r["exact_power_cap1_expected_mix"]["v1_point"]["1500"]
-    req = r["required_n_cap1"]["v1_point"]
+    e = r["exact_power_cap1_expected_mix"]["v1_point"]["relative"]["1500"]
+    req = r["required_n_cap1"]["v1_point"]["relative"]
+    v10 = r["check_v1_10_vs_07"]
     mc = cell(r["runs"], "v1_point", 1500, "mild", 1, 0.0, "pb")
-    gap = max(abs(x["power1"][m][n]["power"] - r["exact_power_cap1_expected_mix"][m][str(n)]["power"])
-              for m in PRICE_MIXES for n in NS)
+    gaps = {a: max(abs(x["power1"][m][n][key] - _exact_power(x, m, a, n))
+                   for m in PRICE_MIXES for n in NS)
+            for a, key in zip(ALTERNATIVES, ("power", "power_absolute"))}
     return ["## Checks", "",
             f"- v1 design (all prices .15, N = 1,500): exact critical count ≤ {e['critical_count']}, "
-            f"size {_f(e['size'], 5)}, power {_f(e['power'], 5)}; the addendum gives ≤ 197, .02194, .91646. "
-            f"Simulated at cap 1: size {_f(mc['size'], 4)} ± {_f(mc['size_se'], 4)}, power "
+            f"size {_f(e['size'], 5)}, power {_f(e['power'], 5)}; the addendum gives ≤ 197, .02194, "
+            f".91646. Simulated at cap 1: size {_f(mc['size'], 4)} ± {_f(mc['size_se'], 4)}, power "
             f"{_f(mc['power'], 4)} ± {_f(mc['power_se'], 4)}.",
-            f"- Exact N for 80% at .15 vs .12: first {_n(req['first'])}, stable from {_n(req['stable'])}; "
-            "the Stage 3 memo gives 1,031 and 1,089.",
-            f"- Simulated cap-1 power against exact power at the expected price mix: largest gap "
-            f"{_f(gap, 4)} across mixes and N. The expected mix fixes one critical count, while "
-            "simulated cohorts vary in composition and average over the sawtooth of the discrete "
-            "test, so power at the required N above can differ from simulated power by about "
-            "that much.",
-            "- tests/test_v2_dependence_power.py checks the vectorized exact CDF against "
-            "`fair_win_count_probability` (to 1e-12), the ICC calibration against simulated pairs, and "
-            "the simulated exact test against `series_capped_win_test`.", ""]
+            f"- v1's .10 vs .07 at N = 1,500: ≤ {v10['n1500']['critical_count']}, size "
+            f"{_f(v10['n1500']['size'], 5)}, power {_f(v10['n1500']['power'], 5)}; the addendum gives "
+            f"≤ 127, .02438, .98685. Power stays above 80% from {_n(v10['required']['80']['stable'])} "
+            f"and above 90% from {_n(v10['required']['90']['stable'])}; the Stage 3 memo gives 742 "
+            "and 964.",
+            f"- Exact N at .15 vs .12: 80% first {_n(req['80']['first'])}, stable from "
+            f"{_n(req['80']['stable'])}; 90% first {_n(req['90']['first'])}, stable from "
+            f"{_n(req['90']['stable'])}. The Stage 3 memo gives 1,031 / 1,089 and 1,374 / 1,424.",
+            "- Simulated cap-1 power against exact power at the expected price mix: largest gap "
+            + ", ".join(f"{_f(g, 4)} ({a})" for a, g in gaps.items()) + " across mixes and N. The "
+            "expected mix fixes one critical count, while simulated cohorts vary in composition and "
+            "average over the sawtooth of the discrete test, so power at the required N above can "
+            "differ from simulated power by about that much.",
+            "- tests/test_v2_dependence_power.py checks the DFT and truncated-convolution CDFs against "
+            "`fair_win_count_probability` and each other (to 1e-12), the ICC calibration against "
+            "simulated pairs and the simulated exact test against `series_capped_win_test`, and pins "
+            "the v1 and memo numbers above.", ""]
 
 
 def _limits(r) -> list:
@@ -586,10 +696,10 @@ def _limits(r) -> list:
             "- At cap 1 over the whole cohort a series contributes once, so the venue's number of "
             "series bounds N. Treating series × close window as the cluster would raise the count, but "
             "only if dependence dies out between windows, which is untested.",
-            "- Price mix and series sizes are assumptions, not measurements. The alternative is "
-            "relative (0.8 × fair), as in .15 vs .12. v1's forecast is an absolute 3-point shift; under "
-            "an absolute shift low prices carry more signal and power would be higher. That case was "
-            "not simulated.",
+            "- Price mix and series sizes are assumptions, not measurements. The two alternatives "
+            "bracket a wide range: relative (0.8 × fair) shrinks the effect with the price; absolute "
+            "(fair − .03) keeps a 3-point effect at every price and makes events at or below .03 "
+            "certain losers. A real effect may follow neither.",
             f"- The {SIZE_TOL:.3f} tolerance is a choice; the JSON has every raw size.",
             f"- Runtime {r['runtime_seconds']} s.", ""]
 
