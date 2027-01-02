@@ -13,6 +13,11 @@ From alphaforge-prediction/:
     python3 -m research.feasibility.all_pages_supply measure SWEEP [LATER_SWEEP]
     python3 -m research.feasibility.all_pages_supply power
 
+``measure`` also runs forward_v2's admission at the draft rule's per-series cap
+(``v2_draft_admission``: events per arm and the fair adverse-probability mix the
+v2 power calculation needs; ``v2_new_events`` in a later sweep). See
+research/FORWARD_V2_DRAFT.md, "Filing procedure".
+
 ``fetch`` keeps only the fields admission needs, in OUT_DIR/sweep_<UTC>.jsonl.gz
 plus a .meta.json sidecar with the fetch times. Keep sweeps out of git. A second
 sweep hours after the first measures new arrivals; one minutes later does not.
@@ -38,6 +43,7 @@ from ingest import schema as S  # noqa: E402
 from ingest.kalshi_client import KalshiClient  # noqa: E402
 from research.audit_forward_v0 import read_frozen_journal  # noqa: E402
 from research.forward_v1 import TARGET_PER_ARM, registered_rule  # noqa: E402  (adds afgauntlet to path)
+from research.forward_v2 import admit, load_rule as load_v2_rule  # noqa: E402
 from signals.strategy import extract_open_market, select_orders  # noqa: E402
 from afgauntlet.binary import binary_mde  # noqa: E402
 
@@ -95,7 +101,8 @@ def load(sweep: Path) -> tuple[dict, list[dict]]:
 
 # ─── admission (ForwardV1.place, without the 1,500 cap) ──────────────────────
 
-def admitted(rows: list[dict], now_ns: int, rule, excluded: set[str]) -> list:
+def eligible(rows: list[dict], now_ns: int, rule) -> list:
+    """Every qualifying order, siblings included, before the one-per-event rule."""
     markets = []
     for row in rows:
         event = row["event"]
@@ -106,8 +113,12 @@ def admitted(rows: list[dict], now_ns: int, rule, excluded: set[str]) -> list:
                 markets.append(om)
     markets = [replace(m, yes_price=(m.yes_bid + m.yes_ask) / 2) for m in markets
                if m.event_ticker and 0 < m.yes_bid <= m.yes_ask < 1]
+    return select_orders(markets, rule, now_ns=now_ns)
+
+
+def admitted(rows: list[dict], now_ns: int, rule, excluded: set[str]) -> list:
     used, out = set(excluded), []
-    for order in select_orders(markets, rule, now_ns=now_ns):
+    for order in eligible(rows, now_ns, rule):
         if order.event_ticker not in used:
             used.add(order.event_ticker)
             out.append(order)
@@ -141,6 +152,17 @@ def describe(orders: list, rows: list[dict], now_ns: int, cap_days: float) -> di
     return out
 
 
+def adverse_histogram(orders: list, side: str) -> dict[str, int]:
+    """Fair adverse-outcome probability (p for a fade, 1 - p for a back) on the half-cent grid.
+
+    This is the price mix the v2 power calculation needs
+    (alphaforge-gauntlet/power/run_v2_dependence_power.py, exact_power / required_n).
+    """
+    probs = Counter(round(o.implied_prob if side == "no" else 1 - o.implied_prob, 3)
+                    for o in orders if o.side == side)
+    return {f"{p:.3f}": n for p, n in sorted(probs.items())}
+
+
 def _sweep_time_ns(meta: dict) -> int:
     return S.iso_to_ns(meta["finished_utc"])
 
@@ -162,14 +184,30 @@ def measure(first: Path, later: Path | None = None) -> dict:
               "first_page": dict(Counter(dict(ARMS)[o.side] for o in first_page)),
               "all_pages": {arm: arms[arm]["events"] for _, arm in ARMS}, "arms": arms}
     rates = {arm: {"steady_state_model": arms[arm]["steady_state_admissions_per_day"]} for _, arm in ARMS}
+    # forward_v2's own admission at the draft rule's per-series cap, with no arm
+    # target, so it measures supply rather than the stop.
+    _, v2_params = load_v2_rule()
+    v2_supply = replace(v2_params, target_per_arm=10**9)
+    v2_first, _ = admit(eligible(rows, now_ns, rule), [], excluded, v2_supply)
+    result["v2_draft_admission"] = {
+        "max_events_per_series_per_arm": v2_params.max_events_per_series_per_arm,
+        **{arm: {"events": sum(o.side == side for o in v2_first),
+                 "adverse_probability_histogram": adverse_histogram(v2_first, side)} for side, arm in ARMS}}
     if later is not None:
         meta2, rows2 = load(later)
         elapsed = (_sweep_time_ns(meta2) - now_ns) / NS_PER_DAY
         new = admitted(rows2, _sweep_time_ns(meta2), rule, excluded | {o.event_ticker for o in orders})
         result["later_sweep"] = {"sweep": meta2, "elapsed_days": elapsed,
                                  "new_events": dict(Counter(dict(ARMS)[o.side] for o in new))}
+        # Under the series cap only events from series not yet used in that arm count.
+        v2_new, _ = admit(eligible(rows2, _sweep_time_ns(meta2), rule), v2_first, excluded, v2_supply)
+        result["later_sweep"]["v2_new_events"] = dict(Counter(dict(ARMS)[o.side] for o in v2_new))
         for side, arm in ARMS:
             rates[arm]["two_sweep_measured"] = sum(o.side == side for o in new) / elapsed
+            rates[arm]["v2_two_sweep_measured"] = sum(o.side == side for o in v2_new) / elapsed
+        result["v2_eta_days_to_draft_target"] = {
+            arm: eta_days(result["v2_draft_admission"][arm]["events"], rates[arm]["v2_two_sweep_measured"],
+                          target=v2_params.target_per_arm) for _, arm in ARMS}
     result["eta_days_to_target"] = {
         arm: {name: eta_days(arms[arm]["events"], r) for name, r in rates[arm].items()} for _, arm in ARMS}
     result["admissions_per_day"] = rates

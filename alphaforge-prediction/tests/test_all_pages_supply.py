@@ -93,6 +93,23 @@ def test_measure_first_page_all_pages_and_new_arrivals(tmp_path):
     assert r["arms"]["fade"]["entered_window_last"] == {"1d": 0, "7d": 1, "30d": 1}
 
 
+def test_measure_reports_v2_admission_at_the_draft_series_cap(tmp_path):
+    # Every test event is in series "S". At one event per series per arm, S gives
+    # one fade (A, midpoint .10) and one back (C, midpoint .90, adverse NO .10);
+    # the later sweep's new back event is also in S, so it adds nothing under v2
+    # although it counts as a v1-style arrival.
+    first = sweep(tmp_path / "a", [PAGE])
+    extra = event("EV-new", "Sports", mkt("K", "EV-new", .90, .94))
+    r = aps.measure(first, sweep(tmp_path / "b", [PAGE + [extra]], shift_days=0.5))
+    v2 = r["v2_draft_admission"]
+    assert v2["max_events_per_series_per_arm"] == 1
+    assert (v2["fade"], v2["back"]) == ({"events": 1, "adverse_probability_histogram": {"0.100": 1}},
+                                        {"events": 1, "adverse_probability_histogram": {"0.100": 1}})
+    assert (r["later_sweep"]["new_events"], r["later_sweep"]["v2_new_events"]) == ({"back": 1}, {})
+    assert r["admissions_per_day"]["back"]["v2_two_sweep_measured"] == 0
+    assert r["v2_eta_days_to_draft_target"] == {"fade": float("inf"), "back": float("inf")}
+
+
 def test_exact_power_matches_registration():
     assert aps.exact_binomial_test(1500, .15, .12) == pytest.approx((197, .021944448225, .91646147431))
     assert aps.eta_days(1600, 0.0) == 0.0
