@@ -1,21 +1,26 @@
 #!/bin/bash
 #
-# run_paper_trader.sh — robust wrapper that runs substrate #10's Phase 2 paper
-# trader (research.paper_trader) FORWARD over wall-clock for launchd.
+# run_paper_trader.sh — robust wrapper that runs substrate #10's Kalshi paper
+# jobs for host cron (deploy/crontab, in the container).
 #
 # Usage:  run_paper_trader.sh appendix
-#         run_paper_trader.sh place        (retired v0 CLI: exits 2)
-#         run_paper_trader.sh reconcile    (retired v0 CLI: exits 2)
+#         run_paper_trader.sh v2-place       (forward v2; exits 2 until v2 is registered)
+#         run_paper_trader.sh v2-reconcile   (forward v2)
+#         run_paper_trader.sh place          (retired v0 CLI: exits 2)
+#         run_paper_trader.sh reconcile      (retired v0 CLI: exits 2)
 #
 # It is a READ-ONLY paper sim: no money, no auth, no orders. `appendix` runs
 # `research.v0_appendix reconcile`, which settles resolved open v0 entries into
 # data/v0_appendix/settlements.jsonl and writes nothing else; it exits 1 when it
-# stops early because the API is rate-limited or unreachable. `place` and
-# `reconcile` were the v0 harness (data/paper/), retired 2026-12-03.
+# stops early because the API is rate-limited or unreachable. `v2-place` and
+# `v2-reconcile` run `research.forward_v2 place` / `reconcile` on
+# data/forward_v2/; `v2-place` exits 2 while v2 is unregistered, and both exit 1
+# when a pass stops early. `place` and `reconcile` were the v0 harness
+# (data/paper/), retired 2026-12-03.
 #
 # Behaviour:
 #   - cd to the sub-project root, resolved from this script's own location
-#     (NOT a hardcoded cwd) so launchd's WorkingDirectory cannot misroute it.
+#     (NOT a hardcoded cwd) so the caller's working directory cannot misroute it.
 #   - uses the FULL python3.13 path (Homebrew 3.14 has broken pyexpat).
 #   - appends timestamped stdout/stderr to data/paper/logs/<cmd>-YYYYMMDD.log.
 #   - takes ONE lock (see below) shared by every command, so no two runs
@@ -50,9 +55,9 @@ PYTHON="${PAPER_TRADER_PYTHON:-/Library/Frameworks/Python.framework/Versions/3.1
 # ---------------------------------------------------------------------------
 CMD="${1:-}"
 case "$CMD" in
-  place|reconcile|appendix) ;;
+  place|reconcile|appendix|v2-place|v2-reconcile) ;;
   *)
-    echo "usage: $(basename "$0") {appendix|place|reconcile}" >&2
+    echo "usage: $(basename "$0") {appendix|v2-place|v2-reconcile|place|reconcile}" >&2
     exit 2
     ;;
 esac
@@ -159,12 +164,15 @@ rc=0
 # `reconcile` ignores source/max-pages (it fetches journalled tickers by ticker),
 # but the rule keeps the scorecard's recorded rule consistent across commands.
 # `appendix` takes --output-root after its subcommand (research/v0_appendix.py).
+# The v2 commands read their sweep and rule from research/forward_v2_rule.json.
 case "$CMD" in
   place)     HARNESS=(research.paper_trader --output-root data --rule-spec research/forward_rule.json
                       --source events --max-pages 1 place) ;;
   reconcile) HARNESS=(research.paper_trader --output-root data --rule-spec research/forward_rule.json
                       reconcile) ;;
   appendix)  HARNESS=(research.v0_appendix reconcile --output-root data) ;;
+  v2-place)     HARNESS=(research.forward_v2 --output-root data place) ;;
+  v2-reconcile) HARNESS=(research.forward_v2 --output-root data reconcile) ;;
 esac
 
 # Capture both streams into the log; preserve the harness exit code.

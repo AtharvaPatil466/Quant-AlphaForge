@@ -20,10 +20,12 @@ places nothing and never writes `research/frozen_v0/` or the v0/v1 journals.
 Most daily runs add nothing, because most open entries close in 2029 or later.
 
 Not scheduled: the v0 `place` and `reconcile` commands (retired; that CLI exits
-2), the v0 weekly digest (retired), and `research.forward_v1`. Whether to run
-v1 or register a new cohort is the owner's pending Stage 3 decision
-([memo](../../docs/STAGE3_DECISION_MEMO_2026-12-31.md)); until then nothing on
-this host places entries.
+2), the v0 weekly digest (retired), `research.forward_v1`, and the forward v2
+commands. Whether to run v1 or register a new cohort is the owner's pending
+Stage 3 decision ([memo](../../docs/STAGE3_DECISION_MEMO_2026-12-31.md)); until
+then nothing on this host places entries. Forward v2 has wrapper commands
+(`v2-place`, `v2-reconcile`) but no cron lines, and `v2-place` exits 2 until v2
+is registered; see [Forward v2 (after registration)](#forward-v2-after-registration).
 
 **The host must reach `api.elections.kalshi.com`.** From the owner's current
 network the provider's DNS returns the provider's own address for that name
@@ -97,6 +99,13 @@ the first settlement is written the file does not exist and the backup exits 1
 `data/v0_appendix/settlements.jsonl`. The frozen v0 journal is in git and is
 not backed up here.
 
+It does the same for the forward v2 journal, `data/forward_v2/journal.jsonl`,
+as `forward-v2-YYYY-MM-DD.jsonl`, once that file exists; before then it logs
+`skip: no forward v2 journal yet`. The v2 scorecard is rebuilt from the
+journal and is not copied. A failure on one file does not stop the other, and
+either failure makes the run exit 1. Restore = copy the newest dated file back
+to `data/forward_v2/journal.jsonl`.
+
 ## Alerts
 
 `deploy/deadman.py` (stdlib only, host `python3`), every 30 min from
@@ -107,6 +116,11 @@ not backed up here.
 | Key | Fires when | Default |
 |---|---|---|
 | `appendix` | no `END appendix exit=0` line in `data/paper/logs/appendix-*.log` for `DEADMAN_APPENDIX_HOURS` | 49 h (daily run + one failed run) |
+| `v2_place` | only with `DEADMAN_V2=1`: no `END v2-place exit=0` in `data/paper/logs/v2-place-*.log` for `DEADMAN_V2_PLACE_HOURS` | 17 h (3 runs a day + one failed run) |
+| `v2_reconcile` | only with `DEADMAN_V2=1`: no `END v2-reconcile exit=0` in `data/paper/logs/v2-reconcile-*.log` for `DEADMAN_V2_RECONCILE_HOURS` | 49 h (daily run + one failed run) |
+
+`DEADMAN_V2` is unset or 0 until forward v2's cron lines are installed, so the
+v2 keys are not checked before then.
 
 A run that stops because the API is rate-limited or unreachable exits 1 and
 logs `END appendix exit=1`. A run that gives up waiting for the lock logs
@@ -164,8 +178,69 @@ dead-man notice a lost API connection within two days.
 
 `crontab -r` stops the appendix run. The appendix is append-only and fsync'd
 and a rerun resumes where it stopped, so a mid-run kill loses at most the
-in-flight fetch. The launchd plists in `scripts/` are the retired v0 agents and
-call the retired commands; do not load them.
+in-flight fetch.
+
+## Forward v2 (after registration)
+
+`research/forward_v2.py` is the harness for a new Kalshi cohort that sweeps
+every page of open events with a per-series admission cap (Stage 3 memo,
+Option A). **It is not registered.** Its parameters are in
+`research/forward_v2_rule.json`, whose `status` is `DRAFT - not registered`.
+While `PROTOCOL`, `PROTOCOL_HASH` or `RULE_HASH` in `forward_v2.py` is `None`,
+while either file differs from its recorded SHA-256, or while the rule status
+starts with `DRAFT`, `place` refuses with exit status 2. Nothing below is
+installed until registration.
+
+    python -m research.forward_v2 place --dry-run   # sweep + admission, prints counts, writes nothing
+    python -m research.forward_v2 place             # journals into data/forward_v2/journal.jsonl
+    python -m research.forward_v2 reconcile         # settles resolved entries, rewrites scorecard.json
+    python -m research.forward_v2 scorecard         # rewrites data/forward_v2/scorecard.json
+
+In the container: `docker compose run --rm papertrader v2-place` or
+`v2-reconcile` (the wrapper's shared lock and log format; logs in
+`data/paper/logs/v2-place-YYYYMMDD.log` and `v2-reconcile-YYYYMMDD.log`).
+`place --dry-run` is allowed while unregistered:
+`docker compose run --rm --entrypoint python papertrader -m research.forward_v2 place --dry-run`.
+It reports admissions per arm and per series, the distinct-series count and
+skips by reason (`event_used`, `arm_full`, `series_cap`).
+
+A sweep that fails on any page admits nothing and exits 1 with `"stopped"`:
+`rate_limited`, `unreachable` (5xx or timeouts after the client's retries),
+`all_failed` (the first page returned a 4xx, for example a 403 geo-block) or
+`incomplete` (a later page failed). `reconcile` handles failures as the
+appendix does, including `all_failed` when every market fetch returns a 4xx.
+
+### Cron lines to add once registered
+
+Add these to `deploy/crontab` (same `DEPLOY_DIR`), then set `DEADMAN_V2=1` in
+`deploy/ops.env`. Placement runs `sweeps_per_day` (3) times a day, 8 hours
+apart. Reconcile runs at 23:00, before the 23:30 appendix run and the 23:50
+backup; all three share the wrapper's lock, so an overrun makes the next job
+wait rather than overlap.
+
+    0 1,9,17 * * *   cd $DEPLOY_DIR && docker compose run --rm papertrader v2-place >> /var/log/alphaforge-v2-place.log 2>&1
+    0 23 * * *       cd $DEPLOY_DIR && docker compose run --rm papertrader v2-reconcile >> /var/log/alphaforge-v2-reconcile.log 2>&1
+
+`deploy/backup_journal.sh` already includes `data/forward_v2/journal.jsonl`
+and `deploy/deadman.py` already has the `v2_place` / `v2_reconcile` keys; no
+other deploy change is needed.
+
+### Pre-start checklist
+
+From the [Stage 3 memo](../../docs/STAGE3_DECISION_MEMO_2026-12-31.md),
+"What any new registration must fix in advance" and "Operations". All must be
+done before the start date.
+
+- [ ] **Trial count.** Every variant is counted (sizing, cost, filter) and the floor is looked up in the memo's grid.
+- [ ] **Start date.** The forward start date is named in the registration.
+- [ ] **Target N and stopping rule.** `target_per_arm` is fixed, with one analysis at completion and stated handling of void or unresolved events. No early looks.
+- [ ] **Sweep definition.** Every page, `page_size`, the cadence (`sweeps_per_day`), the per-series cap (`max_events_per_series_per_arm`) and the sibling tie-break are stated in the registration and match `forward_v2_rule.json`.
+- [ ] **Dependence.** The per-series cap and the effective-N assumption are stated, and the series-level test is wired into the marked spot in `forward_v2.scorecard` (until then a complete cohort reports `SERIES_TEST_NOT_WIRED`).
+- [ ] **Feasibility.** Supply and back-arm arrivals are measured with `research/feasibility/all_pages_supply.py` (two sweeps at least six hours apart) from the host that will run the cohort.
+- [ ] **Host and terms.** The host reaches the API (check above) and the owner has decided that collecting from it is acceptable under Kalshi's terms and local rules.
+- [ ] **Registration recorded.** The rule `status` no longer starts with `DRAFT`; `PROTOCOL`, `PROTOCOL_HASH` and `RULE_HASH` are set in `forward_v2.py`; `data/forward_v2/` is empty.
+- [ ] **Dry run on the host.** `place --dry-run` in the container ends `"stopped": null` with the expected admission counts.
+- [ ] **Operations working.** The two cron lines are installed, `DEADMAN_V2=1` is set, `python3 deploy/deadman.py --dry-run` is clean after the first runs, and `deploy/backup_journal.sh` logs `ok ... forward-v2-...` after the first entries.
 
 ## v0 runbook (history; do not follow)
 
