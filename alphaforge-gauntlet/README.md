@@ -73,7 +73,7 @@ verdict = {"gauntlet_source_hash": g.source_hash(), **report.to_dict()}
 
 ```bash
 cd alphaforge-gauntlet
-python3.13 -m pytest tests/ -q                    # 104 tests
+python3.13 -m pytest tests/ -q                    # 123 tests
 python3.13 reports/dsr_variant_divergence.py      # writes reports/out/*.{md,json}
 ```
 
